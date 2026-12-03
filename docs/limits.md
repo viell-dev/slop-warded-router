@@ -28,7 +28,8 @@ tested, and what selection costs.
 | Whether a request arrived over HTTPS              | The listener or proxy layer that inserts `TransportSecurity` |
 | Authentication and authorization                  | The destination or middleware; HTTPS is not identity     |
 | 405 with `Allow`, OPTIONS, HEAD for GET, CORS     | Explicit routes, or a framework destination such as an Axum `MethodRouter` |
-| Decoding, normalizing or redirecting paths        | The destination, after selection                         |
+| Normalizing or redirecting paths                  | A [layer or route](./paths.md#accept-other-spellings-of-a-path) before selection |
+| Decoding captured values                          | The destination, after selection                         |
 | Host-based routing                                | A [custom matcher](./custom-matchers.md#a-host-condition-with-match-fn) |
 | Typed path and query values                       | The destination's parsing or extractors                 |
 | Prefix stripping for nested applications          | The destination; [nested routers](./tower.md#nested-routers) match full paths |
