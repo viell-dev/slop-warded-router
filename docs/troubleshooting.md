@@ -15,7 +15,7 @@ table. The message names the problem:
 
 | Message                                                                 | Cause and fix                                                                    |
 | ----------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| `a path pattern must start with / and contain no query or fragment`    | Start the pattern with `/`. Match query parameters with `param_pair` instead.     |
+| `a path pattern must start with / and contain no query or fragment`    | Start the pattern with `/`. Match query parameters with `param_eq` instead.       |
 | `"/users/{id": Parameters must be registered with a valid name`          | Close the brace and give the parameter a name. The quoted pattern comes first.    |
 | `unmatched closing brace in path pattern`                               | Remove the `}`, or write `}}` for a literal brace.                                |
 | `capture name "id:[0-9]+" contains ':' or whitespace; …`               | Write `{id}` and check the value with `filter`; see [other routers](#path-syntax-from-other-routers). |
@@ -93,8 +93,10 @@ Common causes, roughly in order of frequency:
 - **A repeated header with `header_eq`.** `header_eq` needs exactly one field; use
   `header_any_eq` when the field may repeat.
 - **Header values differ in case or spacing.** Values compare as exact bytes.
-- **Query values are encoded or use `+`.** `param_pair` compares the raw text; `%20` and `+` are
-  not decoded.
+- **A repeated query key with `param_eq`.** `param_eq` needs the key exactly once; use
+  `param_any_eq` when the key may repeat.
+- **Query values are encoded or use `+`.** The `param_*` helpers compare the raw text; `%20` and
+  `+` are not decoded.
 - **The wrong language matching mode.** With lookup, a request for `fr` does not reach an offer
   `fr-CA`; with basic filtering, a request for `fr-CA` does not reach `fr`. See [lookup or basic
   filtering](./negotiation.md#lookup-or-basic-filtering).
