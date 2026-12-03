@@ -71,7 +71,9 @@ newest="$(jq -ers '
 commit="$tag_commit"
 if [[ "$corrections" == true ]]; then
     # Corrections must build on the release and change nothing but its documentation, so the
-    # site never describes unreleased behavior.
+    # site never describes unreleased behavior. The workspace Cargo.lock may change too, when a
+    # yanked or vulnerable dependency would otherwise fail the branch's required checks; the site
+    # build does not read it.
     branch="site-$tag"
     commit="$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/heads/$branch" --jq .sha)" ||
         fail "The branch $branch does not exist"
@@ -86,8 +88,9 @@ if [[ "$corrections" == true ]]; then
     (($(jq '.files | length' <<< "$comparison") < 300)) || fail "$branch changes too many files"
     # A file renamed into docs/ also removes its old path.
     outside="$(jq -r '.files[] | .filename, (.previous_filename // empty) |
-        select(startswith("docs/") | not)' <<< "$comparison")"
-    [[ -z "$outside" ]] || fail "$branch changes files outside docs/: ${outside//$'\n'/, }"
+        select((startswith("docs/") or . == "Cargo.lock") | not)' <<< "$comparison")"
+    [[ -z "$outside" ]] ||
+        fail "$branch changes files outside docs/ and Cargo.lock: ${outside//$'\n'/, }"
     summary "$branch ($commit) holds documentation corrections on $tag."
 elif [[ "$corrections" != false ]]; then
     fail "CORRECTIONS must be true or false, not '$corrections'"

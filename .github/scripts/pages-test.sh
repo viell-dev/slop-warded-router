@@ -130,7 +130,7 @@ TAG='' expect_failure 'is not an unprefixed version tag' resolve
 CORRECTIONS=yes expect_failure "CORRECTIONS must be true or false, not 'yes'" resolve
 
 # Corrections build the site-<version> branch when it descends from the tag and changes only
-# docs/, including the old path of a renamed file.
+# docs/ and the workspace Cargo.lock, including the old path of a renamed file.
 export CORRECTIONS=true
 changes ahead docs/negotiation.md docs/.vitepress/config.mts
 resolve
@@ -138,10 +138,16 @@ grep -Fx "tag-commit=$tag_commit" "$GITHUB_OUTPUT"
 grep -Fx "commit=$branch_commit" "$GITHUB_OUTPUT"
 changes identical
 resolve
+changes ahead docs/negotiation.md Cargo.lock
+resolve
 changes ahead docs/negotiation.md README.md
-expect_failure 'changes files outside docs/: README.md' resolve
+expect_failure 'changes files outside docs/ and Cargo.lock: README.md' resolve
 changes ahead "docs/guide.md from internals/guide.md"
-expect_failure 'changes files outside docs/: internals/guide.md' resolve
+expect_failure 'changes files outside docs/ and Cargo.lock: internals/guide.md' resolve
+changes ahead integration/leptos/Cargo.lock
+expect_failure 'changes files outside docs/ and Cargo.lock: integration/leptos/Cargo.lock' resolve
+changes ahead "Cargo.lock from Cargo.toml"
+expect_failure 'changes files outside docs/ and Cargo.lock: Cargo.toml' resolve
 changes diverged docs/negotiation.md
 expect_failure 'does not descend from 0.1.0-beta.4' resolve
 changes behind
