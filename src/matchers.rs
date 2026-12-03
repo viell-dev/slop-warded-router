@@ -35,6 +35,11 @@ macro_rules! method_helpers {
 method_helpers!(get=>GET,head=>HEAD,post=>POST,put=>PUT,patch=>PATCH,delete=>DELETE,options=>OPTIONS,connect=>CONNECT,trace=>TRACE,query=>QUERY);
 
 /// A condition on explicitly supplied transport security.
+///
+/// The server or a middleware supplies the context as a [`TransportSecurity`] in the request's
+/// extensions. When none was supplied, the security is [`TransportSecurity::Unknown`], and the
+/// condition fails with [`MatchError::MissingSecurityContext`], which stops selection. Call
+/// [`unknown_as_miss`](Self::unknown_as_miss) to make unknown security an ordinary miss instead.
 #[derive(Clone, Copy, Debug)]
 pub struct SecurityMatcher {
     required: TransportSecurity,
@@ -61,6 +66,9 @@ impl Matcher for SecurityMatcher {
     }
 }
 /// Match known HTTPS. This is not an authentication or authorization check.
+///
+/// Without supplied context this fails with [`MatchError::MissingSecurityContext`] instead of
+/// missing; see [`SecurityMatcher`].
 pub fn secured() -> SecurityMatcher {
     SecurityMatcher {
         required: TransportSecurity::Https,
@@ -68,6 +76,9 @@ pub fn secured() -> SecurityMatcher {
     }
 }
 /// Match known non-HTTPS. Unknown security is not interpreted as cleartext.
+///
+/// Without supplied context this fails with [`MatchError::MissingSecurityContext`] instead of
+/// missing; see [`SecurityMatcher`].
 pub fn unsecure() -> SecurityMatcher {
     SecurityMatcher {
         required: TransportSecurity::Unsecure,
