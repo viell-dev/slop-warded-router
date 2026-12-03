@@ -1,5 +1,5 @@
 ---
-description: "Match exact paths and patterns with named captures, refine captured values with filter, and translate other routers' path syntax."
+description: "Match exact paths and patterns with named captures, accept other spellings of a path, refine captured values with filter, and translate other routers' path syntax."
 ---
 
 # Paths and captures
@@ -12,7 +12,8 @@ they match. Both compare the path exactly as it arrived, without decoding or cle
 
 `exact_path("/orders")` matches the path `/orders` and nothing else: not `/orders/`, not `/Orders`
 and not `/orders%2F`. The query string is not part of the path, so `/orders?page=2` matches too.
-It accepts any string, including one read from configuration.
+It accepts any string, including one read from configuration. To accept other spellings as well,
+see [accept other spellings of a path](#accept-other-spellings-of-a-path).
 
 ## Patterns and captures
 
@@ -86,8 +87,8 @@ Warded matches the path the HTTP stack delivered, byte for byte:
   segment, not two.
 - Letter case is significant: `/Users/42` does not match `/users/{id}`.
 - Dot segments and repeated slashes are not removed: `/users/../admin` is not `/admin`.
-- Nothing redirects. A request for `/orders/` does not reach `/orders`; declare both if you want
-  both to work.
+- Nothing redirects or rewrites. A request for `/orders/` does not reach `/orders`; to accept
+  both, see [accept other spellings of a path](#accept-other-spellings-of-a-path).
 - Write a pattern's literal text as clients send it. Browsers' `fetch`, Node's `fetch` and most
   HTTP libraries percent-encode spaces, `"`, `<`, `>`, `` ` ``, `{`, `}` and every non-ASCII
   character in a path before sending it, as the [URL
@@ -130,6 +131,176 @@ Decode captured values in your handler if you need text, and decide there how to
 `/`. Because a destination may decode or normalize the path differently, raw path conditions are
 not an access control. A route that excludes `/admin` does not exclude `/%61dmin`, which a
 destination may decode to `/admin`; check authorization in the destination.
+
+## Accept other spellings of a path
+
+Because Warded compares the raw path, `/orders/` and `/orders` are different requests. To accept
+both, change the path before Warded sees it, with a Tower layer around the `Router`. The route and
+the destination then see the same path. A route condition that tolerated the difference could not
+promise that: a mounted Axum router, a file service or a handler that reads the path would still
+get `/orders/`.
+
+### Trailing slashes
+
+`NormalizePathLayer` from [`tower-http`](https://docs.rs/tower-http) removes trailing slashes
+before the request reaches the router. The example uses it besides the crates listed under [Tower
+and Axum](./tower.md#dependencies):
+
+```toml
+[dependencies]
+tower-http = { version = "0.7", features = ["normalize-path"] }
+```
+
+```rust
+use axum::{
+    body::Body,
+    http::{Request, StatusCode},
+    routing::any,
+};
+use tower::{Layer, ServiceExt};
+use tower_http::normalize_path::NormalizePathLayer;
+use warded::{
+    Matcher, Router,
+    matchers::{exact_path, get},
+};
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let routes = Router::new().route(get().and(exact_path("/orders")), any(|| async { "orders" }));
+    // The layer turns /orders/ into /orders before the router selects a route.
+    let app = NormalizePathLayer::trim_trailing_slash().layer(routes);
+
+    let status = |uri: &str| {
+        let app = app.clone();
+        let request = Request::builder().uri(uri).body(Body::empty());
+        async move { Ok::<_, Box<dyn std::error::Error>>(app.oneshot(request?).await?.status()) }
+    };
+    for uri in [
+        "/orders",
+        "/orders/",
+        "/orders//",
+        "//orders",
+        "/orders/?page=2",
+    ] {
+        assert_eq!(status(uri).await?, StatusCode::OK, "{uri}");
+    }
+    // Only slashes change: letter case still matters.
+    assert_eq!(status("/Orders").await?, StatusCode::NOT_FOUND);
+    Ok(())
+}
+```
+
+`append_trailing_slash()` does the opposite, for a site whose paths end in `/`; declare the routes
+with the slash then. In an Axum application, wrap the Warded router in the layer before you pass
+it to `fallback_service`.
+
+The layer changes the path that captures see too. Under `trim_trailing_slash()`, a request for
+`/files/css/` reaches `path("/files/{*rest}")` with `rest` set to `css`.
+
+### Redirect instead
+
+Rewriting keeps both spellings working. A redirect sends the client to one spelling instead. That
+matters for web pages: a relative link such as `items` resolves to `/orders/items` under
+`/orders/` but to `/items` under `/orders`, and caches and search engines see one address for the
+page. Declare a redirect route after the other routes, so that a path a route accepts as written
+is still served, and only otherwise unmatched spellings are redirected:
+
+```rust
+use axum::{
+    body::Body,
+    http::{Request, StatusCode, Uri, header::LOCATION},
+    response::Redirect,
+    routing::any,
+};
+use tower::ServiceExt;
+use warded::{
+    Head, Matcher, Router, match_fn,
+    matchers::{exact_path, get, head, post},
+};
+
+/// A path that ends in a slash, other than `/` itself.
+fn ends_in_slash() -> impl Matcher + Clone {
+    match_fn(|request: &Head<'_>| {
+        let path = request.uri().path();
+        path.len() > 1 && path.ends_with('/')
+    })
+}
+
+/// The path without its trailing slashes, with the query.
+fn canonical(uri: &Uri) -> String {
+    // Trimming both ends also turns a leading `//` into `/`. Browsers read a location that
+    // starts with `//` as another host, so `//example.com/` must not redirect there.
+    let path = format!("/{}", uri.path().trim_matches('/'));
+    match uri.query() {
+        Some(query) => format!("{path}?{query}"),
+        None => path,
+    }
+}
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let routes = Router::new()
+        .route(get().and(exact_path("/orders")), any(|| async { "orders" }))
+        .route(
+            post().and(exact_path("/orders")),
+            any(|| async { "created" }),
+        )
+        // Last, and only for GET and HEAD: other methods keep the spelling they used.
+        .route(
+            get().or(head()).and(ends_in_slash()),
+            any(|uri: Uri| async move { Redirect::permanent(&canonical(&uri)) }),
+        );
+
+    let send = |method: &str, uri: &str| {
+        let routes = routes.clone();
+        let request = Request::builder()
+            .method(method)
+            .uri(uri)
+            .body(Body::empty());
+        async move { Ok::<_, Box<dyn std::error::Error>>(routes.oneshot(request?).await?) }
+    };
+
+    let response = send("GET", "/orders/?page=2").await?;
+    assert_eq!(response.status(), StatusCode::PERMANENT_REDIRECT);
+    assert_eq!(response.headers()[LOCATION], "/orders?page=2");
+
+    // The location stays on this host.
+    let response = send("GET", "//example.com/").await?;
+    assert_eq!(response.headers()[LOCATION], "/example.com");
+
+    // A POST to the other spelling reaches no route.
+    assert_eq!(
+        send("POST", "/orders/").await?.status(),
+        StatusCode::NOT_FOUND
+    );
+    Ok(())
+}
+```
+
+308 Permanent Redirect keeps the method and body, but clients of an API may not follow redirects
+at all, which is why the example redirects only GET and HEAD. Rewriting suits an API better.
+
+### Other spellings
+
+The other differences listed under [raw paths](#raw-paths) are not all safe to fold:
+
+- **Repeated slashes.** `trim_trailing_slash()` also removes repeated slashes at the start and the
+  end, as the first example shows. Repeated slashes inside a path, as in `/orders//42`, stay; fold
+  them in a layer of your own if your application needs to.
+- **Letter case.** Paths are case-sensitive ([RFC 3986 section
+  6.2.2.1](https://www.rfc-editor.org/rfc/rfc3986#section-6.2.2.1)), so `/Orders` and `/orders`
+  can name different resources. Accept another case only where the application means it, for
+  example with a `match_fn` on one route that compares with `eq_ignore_ascii_case`.
+- **Percent escapes.** An escape of an unreserved character, which is a letter, a digit, `-`, `.`,
+  `_` or `~`, means the same as the character, so `/%61dmin` is `/admin` ([RFC 3986 section
+  6.2.2.2](https://www.rfc-editor.org/rfc/rfc3986#section-6.2.2.2)). Other escapes change the
+  meaning when decoded: `/a%2Fb` is one segment, and decoding it would make two. A layer that
+  decodes only unreserved escapes is safe; `NormalizePathLayer` does not do this.
+- **Dot segments.** Browsers remove `.` and `..` segments, including [encoded
+  ones](https://url.spec.whatwg.org/#double-dot-path-segment) such as `%2e%2e`, before they send a
+  request. A request that still contains them comes from another kind of
+  client. Refuse it, for example with a first route that answers 400, rather than resolving it: a
+  resolved `..` can reach a path that a route condition never saw.
 
 ## Refine captures with `filter`
 
