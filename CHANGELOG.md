@@ -5,6 +5,14 @@
 Changes on [`main`](https://github.com/viell-dev/slop-warded-router/blob/main/CHANGELOG.md#unreleased)
 appear here before the next release.
 
+## 0.1.0-beta.6
+
+Settles the query-string helper names before the RC requested in
+[#25](https://github.com/viell-dev/slop-warded-router/issues/25), and publishes the guide and
+rustdoc fixes made since beta.5, including those from the owner's reading of its guides. It has
+one breaking rename, covered in the
+[upgrading guide](https://viell-dev.github.io/slop-warded-router/upgrading.html).
+
 - **Breaking:** align the query-string helpers with the header helpers before the API freezes.
   `param_pair` is renamed to `param_any_eq`, with the same matching and no deprecated alias. The
   new `param_eq` matches only when the key occurs exactly once, as `key=value`, so a repeated key
@@ -28,6 +36,11 @@ appear here before the next release.
   `NormalizePathLayer` around the router for trailing slashes, a redirect route as the
   alternative, and which other raw-path differences are safe to fold. Warded's path conditions
   still match the raw path ([#55](https://github.com/viell-dev/slop-warded-router/issues/55)).
+- Release tooling: the workspace lockfile uses `pin-project-lite` 0.2.19 after 0.2.15 to 0.2.18
+  were yanked ([#60](https://github.com/viell-dev/slop-warded-router/pull/60)), and a released
+  site's correction branch may update the workspace lockfile when a yanked or vulnerable
+  dependency would fail its checks
+  ([#62](https://github.com/viell-dev/slop-warded-router/pull/62)). Neither changes the library.
 
 ## 0.1.0-beta.5
 

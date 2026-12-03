@@ -18,7 +18,7 @@ The query-string helpers now follow the header helpers. `param_pair` is renamed 
 `param_any_eq`, and matches as before: at least one occurrence of the key is `key=value`. The new
 `param_eq` is stricter and matches only when the key occurs exactly once, like `header_eq`:
 
-| 0.1.0-beta.5           | Now                      | Matches when                                      |
+| 0.1.0-beta.5           | 0.1.0-beta.6             | Matches when                                      |
 | ---------------------- | ------------------------ | ------------------------------------------------- |
 | `matchers::param_pair` | `matchers::param_any_eq` | At least one occurrence of the key is `key=value` |
 | (none)                 | `matchers::param_eq`     | The key occurs exactly once, as `key=value`       |
