@@ -218,11 +218,13 @@ use warded::{
     matchers::{exact_path, get, head, post},
 };
 
-/// A path that ends in a slash, other than `/` itself.
-fn ends_in_slash() -> impl Matcher + Clone {
+/// A path to redirect: it ends in a slash, is not `/` itself, and contains no backslash.
+fn redirectable() -> impl Matcher + Clone {
     match_fn(|request: &Head<'_>| {
         let path = request.uri().path();
-        path.len() > 1 && path.ends_with('/')
+        // Browsers read `\` in a location as `/`, so redirecting `/\example.com/` to
+        // `/\example.com` would send them to another host. Such paths get no redirect.
+        path.len() > 1 && path.ends_with('/') && !path.contains('\\')
     })
 }
 
@@ -247,7 +249,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         )
         // Last, and only for GET and HEAD: other methods keep the spelling they used.
         .route(
-            get().or(head()).and(ends_in_slash()),
+            get().or(head()).and(redirectable()),
             any(|uri: Uri| async move { Redirect::permanent(&canonical(&uri)) }),
         );
 
@@ -267,6 +269,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // The location stays on this host.
     let response = send("GET", "//example.com/").await?;
     assert_eq!(response.headers()[LOCATION], "/example.com");
+    // A backslash would act as a slash in the location, so these reach no route.
+    for uri in ["/\\example.com/", "//\\example.com/", "/orders\\/"] {
+        assert_eq!(send("GET", uri).await?.status(), StatusCode::NOT_FOUND);
+    }
 
     // A POST to the other spelling reaches no route.
     assert_eq!(
@@ -276,6 +282,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 ```
+
+A redirect built from the request's path must stay on your site. Browsers read a location that
+starts with `//` as another host, and they read `\` as `/`, so `/\example.com` leads to
+`example.com` too. The example trims every leading slash and gives no redirect to a path that
+contains a backslash; keep both rules if you change how the location is built.
 
 308 Permanent Redirect keeps the method and body, but clients of an API may not follow redirects
 at all, which is why the example redirects only GET and HEAD. Rewriting suits an API better.
