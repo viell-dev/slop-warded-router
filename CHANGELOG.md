@@ -5,6 +5,16 @@
 Changes on [`main`](https://github.com/viell-dev/slop-warded-router/blob/main/CHANGELOG.md#unreleased)
 appear here before the next release.
 
+## 0.1.0-rc.1
+
+The release candidate for `0.1.0`, approved by the owner in
+[#25](https://github.com/viell-dev/slop-warded-router/issues/25) and intended to become `0.1.0`
+unchanged. It has the same source as `0.1.0-beta.6` apart from the version, and the README, getting
+started and versions pages now describe the release stage. Upgrading from beta.6 needs no code
+changes. From here, the public API, the documented routing, capture, negotiation and dispatch
+behavior, the feature names `tower` and `negotiation` and the Rust 1.99.1 minimum are frozen for
+0.1; a fix needed before stable means a new release candidate.
+
 ## 0.1.0-beta.6
 
 Settles the query-string helper names before the RC requested in

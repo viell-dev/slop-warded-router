@@ -12,10 +12,12 @@ site describes is shown in the navigation bar.
 The first release line is `0.1.0`. Its prereleases pass through three stages:
 
 - **Alpha:** the scope and core behavior were still changing.
-- **Beta:** the agreed features of the first release are in place, and work concentrates on
-  fixes, documentation and polish. Warded is in beta. A beta can still change public names or
-  behavior when that fixes a real problem; [upgrading](./upgrading.md) lists every such change.
-- **Release candidate:** a build intended to become the stable release unchanged.
+- **Beta:** the agreed features of the first release were in place, and work concentrated on
+  fixes, documentation and polish. A beta could still change public names or behavior when that
+  fixed a real problem; [upgrading](./upgrading.md) lists every such change.
+- **Release candidate:** a build intended to become the stable release unchanged. Warded is a
+  release candidate. Its public API and documented behavior are those `0.1.0` is meant to keep;
+  a fix needed before then comes as a new release candidate.
 
 ## Pin the exact version
 
