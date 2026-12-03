@@ -119,7 +119,11 @@ evaluated condition stops the whole selection, including inside `or` and `not`: 
 into a miss and a miss into a match, but it passes an error through.
 
 Because a condition that is never evaluated cannot fail, the order of an `and` decides where an
-error can happen. A strict condition placed after a path only runs for requests on that path:
+error can happen. The example below shows this with `secured()`, which needs to know whether the
+connection is HTTPS. Its requests carry no `TransportSecurity`, as happens when neither the server
+nor a middleware supplies one, so `secured()` cannot answer and fails with
+`MatchError::MissingSecurityContext` instead of missing. Placed after a path, the check runs only
+for requests on that path:
 
 ```rust
 use http::Request;
@@ -129,16 +133,18 @@ use warded::{
 };
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    // The request carries no transport security information.
-    let request = Request::builder().uri("/").body(())?;
-    let head = Head::from_request(&request);
+    // Nothing inserts a TransportSecurity into these requests, so their security is unknown.
+    let home = Request::builder().uri("/").body(())?;
+    let home = Head::from_request(&home);
+    let admin = Request::builder().uri("/admin").body(())?;
+    let admin = Head::from_request(&admin);
 
     // Checking security first fails for every request, even one for another path.
     let strict_first = Selector::new()
         .route(secured().and(exact_path("/admin")), "admin")
         .route(exact_path("/"), "home");
     assert_eq!(
-        strict_first.select(&head).err(),
+        strict_first.select(&home).err(),
         Some(MatchError::MissingSecurityContext)
     );
 
@@ -146,11 +152,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let path_first = Selector::new()
         .route(exact_path("/admin").and(secured()), "admin")
         .route(exact_path("/"), "home");
-    let selected = path_first.select(&head)?.expect("the home route matches");
+    let selected = path_first.select(&home)?.expect("the home route matches");
     assert_eq!(*selected.target, "home");
+
+    // A request for /admin passes the path and reaches the check, which fails the same way.
+    assert_eq!(
+        path_first.select(&admin).err(),
+        Some(MatchError::MissingSecurityContext)
+    );
     Ok(())
 }
 ```
+
+Order only decides which requests meet the error; it does not remove it. To remove it, supply the
+context from your server or a middleware, as [supplying the
+context](./transport-security.md#supplying-the-context) shows. Where some deployments legitimately
+have none, `secured().unknown_as_miss()` makes unknown security a miss; see [unknown
+context](./transport-security.md#unknown-context).
 
 Ordering also helps performance. Put cheap conditions, such as the method and path, before
 expensive ones such as negotiation, so most routes are rejected before a header is parsed.
