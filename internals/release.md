@@ -216,7 +216,9 @@ commit against the release record.
 ### Correcting the released site
 
 Corrections fix the released site without a new version. They may change only `docs/`: page
-text, examples and the site's own tooling. Each page's "suggest a change" link opens its source
+text, examples and the site's own tooling. The one exception is the workspace `Cargo.lock`, which
+a correction branch may update in its own pull request when a yanked or vulnerable dependency
+would otherwise fail the branch's required checks; the library source stays as tagged. Each page's "suggest a change" link opens its source
 on `main`, because pull requests go there; when such a change corrects the released site, apply
 it to the correction branch too.
 
