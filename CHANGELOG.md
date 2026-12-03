@@ -11,6 +11,11 @@ appear here before the next release.
 - Document that the custom-matcher guide's host condition relies on the server to refuse a
   malformed or missing `Host`, which Hyper under `axum::serve` does not
   ([#48](https://github.com/viell-dev/slop-warded-router/issues/48)).
+- Explain in the selection guide's ordering example why `secured()` fails without supplied
+  transport security, show that a request reaching the check after a path fails the same way, and
+  link the remedies. The rustdoc of `secured()`, `unsecure()` and `SecurityMatcher` now says that
+  unknown security is `MatchError::MissingSecurityContext` unless `unknown_as_miss()` is set
+  ([#51](https://github.com/viell-dev/slop-warded-router/issues/51)).
 - Add a paths guide section on accepting other spellings of a path: `tower-http`'s
   `NormalizePathLayer` around the router for trailing slashes, a redirect route as the
   alternative, and which other raw-path differences are safe to fold. Warded's path conditions
