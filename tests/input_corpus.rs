@@ -48,10 +48,12 @@ fn seeded_raw_headers_queries_and_compiled_paths_preserve_their_contracts() {
         let raw = generator.field();
         let id = format!("v{}", generator.text(b"abZ09%2F+_-.@:", 48));
         let query_value = generator.text(b"az09%2B+=/?:", 48);
-        let present = case % 3;
-        let query = match present {
+        // The header cases use `case % 4`; dividing first keeps the query forms independent.
+        let target = (case / 4) % 4;
+        let query = match target {
             0 => "other=needle&targeted=needle".to_owned(),
             1 => "other=needle&target".to_owned(),
+            2 => format!("other=needle&target={query_value}"),
             _ => format!("other=needle&target={query_value}&target=second"),
         };
         let uri = format!("/items/{id}?{query}");
@@ -96,14 +98,21 @@ fn seeded_raw_headers_queries_and_compiled_paths_preserve_their_contracts() {
             );
             assert_eq!(
                 param_present("target").evaluate(&head).unwrap().is_some(),
-                present != 0
+                target != 0
             );
             assert_eq!(
-                param_pair("target", &query_value)
+                param_any_eq("target", &query_value)
                     .evaluate(&head)
                     .unwrap()
                     .is_some(),
-                present == 2
+                target >= 2
+            );
+            assert_eq!(
+                param_eq("target", &query_value)
+                    .evaluate(&head)
+                    .unwrap()
+                    .is_some(),
+                target == 2
             );
             let captures = paths[1].evaluate(&head).unwrap().unwrap();
             assert_eq!(captures.get("id"), Some(id.as_str()));

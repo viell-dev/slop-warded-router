@@ -342,44 +342,69 @@ impl Matcher for HeaderMatcher {
     }
 }
 
-/// Match any exact raw `key=value` pair in the URI query string, preserving
-/// repetitions and encoding.
+/// Require the URI query-string key exactly once, as the raw pair `key=value`.
 ///
-/// Split only on `&` and the first `=`. `+` stays a plus and `%31` stays encoded.
-/// A bare flag does not equal a pair with an empty value. This reads the URI,
-/// not the request method: [`query()`] matches the QUERY method.
-pub fn param_pair(key: impl Into<String>, value: impl Into<String>) -> ParamMatcher {
+/// The query string is split on `&`, and each piece at its first `=`. Nothing is decoded: `+`
+/// stays a plus and `%31` stays encoded. A repeated key misses, even when every copy has this
+/// value, and so does a bare `key` beside the pair. Use [`param_any_eq`] when the key may repeat.
+/// This reads the URI, not the request method: [`query()`] matches the QUERY method.
+pub fn param_eq(key: impl Into<String>, value: impl Into<String>) -> ParamMatcher {
     ParamMatcher {
         key: key.into(),
-        value: Some(value.into()),
+        condition: ParamCondition::ExactlyOne(value.into()),
+    }
+}
+/// Require at least one raw `key=value` pair among possibly repeated query-string keys.
+///
+/// Pieces are split and compared as for [`param_eq`]. A bare `key` does not equal `key=` with an
+/// empty value.
+pub fn param_any_eq(key: impl Into<String>, value: impl Into<String>) -> ParamMatcher {
+    ParamMatcher {
+        key: key.into(),
+        condition: ParamCondition::Any(value.into()),
     }
 }
 /// Match a raw URI query-string key, whether a bare flag or a `key=value` pair.
 pub fn param_present(key: impl Into<String>) -> ParamMatcher {
     ParamMatcher {
         key: key.into(),
-        value: None,
+        condition: ParamCondition::Present,
     }
 }
 
-/// An owned raw URI query-string key or key/value condition.
+/// An owned condition on one raw URI query-string key.
 #[derive(Clone, Debug)]
 pub struct ParamMatcher {
     key: String,
-    value: Option<String>,
+    condition: ParamCondition,
+}
+
+#[derive(Clone, Debug)]
+enum ParamCondition {
+    ExactlyOne(String),
+    Any(String),
+    Present,
 }
 
 impl Matcher for ParamMatcher {
     fn evaluate(&self, head: &Head<'_>) -> MatchResult {
-        let matched = head.uri().query().is_some_and(|query| {
-            query
-                .split('&')
-                .any(|pair| match (&self.value, pair.split_once('=')) {
-                    (Some(expected), Some((key, value))) => key == self.key && value == expected,
-                    (Some(_), None) => false,
-                    (None, pair_parts) => pair_parts.map_or(pair, |(key, _)| key) == self.key,
-                })
-        });
+        // One item per piece with this key: `Some(value)` for `key=value`, `None` for a bare key.
+        let mut values = head
+            .uri()
+            .query()
+            .into_iter()
+            .flat_map(|query| query.split('&'))
+            .filter_map(|piece| match piece.split_once('=') {
+                Some((key, value)) => (key == self.key).then_some(Some(value)),
+                None => (piece == self.key).then_some(None),
+            });
+        let matched = match &self.condition {
+            ParamCondition::ExactlyOne(expected) => {
+                values.next() == Some(Some(expected.as_str())) && values.next().is_none()
+            }
+            ParamCondition::Any(expected) => values.any(|value| value == Some(expected.as_str())),
+            ParamCondition::Present => values.next().is_some(),
+        };
         Ok(matched.then(Captures::default))
     }
 }

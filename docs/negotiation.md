@@ -528,7 +528,8 @@ wrap only the negotiated path's services. Set `Content-Language`, `Content-Type`
 link such as `?lang=fr` or a language switcher that remembers the choice in a cookie. Declaration
 order is the only priority, so declare the explicit choices first: the routes for the query
 parameter, then the routes for the cookie, then the negotiated routes, then the default. A choice
-the site does not offer matches no explicit route and falls through to negotiation.
+the site does not offer matches no explicit route and falls through to negotiation. So does a link
+that repeats `lang`, such as `?lang=de&lang=en`, because `param_eq` requires the key once.
 
 The routes also need not repeat for every page. One route per language with a path capture, here
 `{*page}`, serves every page under `/docs`, and the handler reads the page from the captures:
@@ -538,7 +539,7 @@ use http::{Request, header::COOKIE};
 use std::error::Error;
 use warded::{
     Head, Matcher, Selector, match_fn,
-    matchers::{get, param_pair, path},
+    matchers::{get, param_eq, path},
     negotiation::{LanguageMatching, Offers},
 };
 
@@ -566,7 +567,7 @@ fn routes() -> Result<Selector<&'static str>, Box<dyn Error>> {
     let mut routes = Selector::new();
     // 1. A language chosen in the link, such as /docs/start?lang=fr.
     for language in LANGUAGES {
-        routes = routes.route(docs.clone().and(param_pair("lang", language)), language);
+        routes = routes.route(docs.clone().and(param_eq("lang", language)), language);
     }
     // 2. A language chosen earlier and kept in a cookie.
     for language in LANGUAGES {
@@ -632,6 +633,8 @@ fn main() -> Result<(), Box<dyn Error>> {
             "fr",
             "start",
         ),
+        // So is a repeated choice in the link, which names no single language.
+        ("/docs/start?lang=de&lang=en", None, browser, "fr", "start"),
         // Nothing acceptable: the default.
         ("/docs/start", None, "es", "en", "start"),
     ] {

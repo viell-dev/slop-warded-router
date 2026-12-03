@@ -119,28 +119,42 @@ the client accepts French. [Content negotiation](./negotiation.md) reads them pr
 
 ## Query parameters
 
-`param_pair(key, value)` and `param_present(key)` test the raw query string of the URI. The string
-is split on `&`, and each piece at its first `=`:
+Three helpers test one key of the URI's raw query string, as the header helpers test one field.
+The string is split on `&`, and each piece at its first `=`, so the piece `format=csv` has the key
+`format` and the value `csv`:
 
-- `param_pair("format", "csv")` matches a piece that is exactly `format=csv`.
-- `param_present("debug")` matches `debug` on its own or `debug=` with any value.
-- A repeated key matches if any of its pieces matches; the order of pieces does not matter.
+| Helper                     | Matches when                                                     |
+| -------------------------- | ---------------------------------------------------------------- |
+| `param_eq(key, value)`     | The key occurs exactly once, as exactly `key=value`              |
+| `param_any_eq(key, value)` | At least one occurrence of the key is exactly `key=value`        |
+| `param_present(key)`       | The key occurs at least once, on its own or with any value       |
+
+A client can repeat a key, as in `?format=json&format=csv`, and applications disagree about what
+that means: some read the first value, some the last, and some refuse the request. `param_eq`
+misses when the key is repeated, even if every copy has the expected value, so a request cannot
+satisfy it with a second, conflicting copy. Use `param_any_eq` when repetition is legitimate, such
+as a list of tags.
+
 - Keys and values are compared as written: `+` is not a space, `%63sv` is not `csv`, and `CSV` is
   not `csv`.
-- A bare `flag` is not the same as `flag=`: `param_pair("flag", "")` matches only `flag=`.
+- A bare `flag` is not the same as `flag=`: `param_eq("flag", "")` matches only `flag=`, while
+  `param_present("flag")` matches both. A bare key still counts as an occurrence, so
+  `?format&format=csv` repeats `format`.
+- The order of pieces does not matter.
 
 ```rust
 use http::Request;
 use warded::{
     Head, Matcher, Selector,
-    matchers::{exact_path, get, param_pair, param_present},
+    matchers::{exact_path, get, param_any_eq, param_eq, param_present},
 };
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let search = || get().and(exact_path("/search"));
     let routes = Selector::new()
-        .route(search().and(param_pair("format", "csv")), "csv export")
+        .route(search().and(param_eq("format", "csv")), "csv export")
         .route(search().and(param_present("debug")), "debug view")
+        .route(search().and(param_any_eq("tag", "rust")), "rust results")
         .route(search(), "results page");
 
     let select = |uri: &str| -> Result<_, Box<dyn std::error::Error>> {
@@ -149,11 +163,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         Ok(selected.map(|selected| *selected.target))
     };
     assert_eq!(select("/search?q=rust&format=csv")?, Some("csv export"));
+    assert_eq!(select("/search?q=rust&debug")?, Some("debug view"));
+    assert_eq!(select("/search?tag=web&tag=rust")?, Some("rust results"));
+    // Repeated: param_eq misses, even though one copy is format=csv.
     assert_eq!(
         select("/search?format=json&format=csv")?,
-        Some("csv export")
+        Some("results page")
     );
-    assert_eq!(select("/search?q=rust&debug")?, Some("debug view"));
     // Raw comparison: neither of these is format=csv.
     assert_eq!(select("/search?format=CSV")?, Some("results page"));
     assert_eq!(select("/search?format=%63sv")?, Some("results page"));
@@ -167,6 +183,76 @@ values in the selected handler, for example with your framework's query extracto
 `param_*` reads the URI's query string. The `query()` method helper is unrelated: it matches
 requests whose method is QUERY.
 
+### Repeated keys
+
+Each helper looks for its own value, so combining two of them does not say how often the key
+occurs. `param_any_eq("tag", "rust").and(param_any_eq("tag", "web"))` matches when both values are
+present, in either order, and also matches `?tag=rust&tag=web&tag=go`. Two `param_eq` conditions
+on the same key with different values can never both match, because each needs the key to occur
+only once.
+
+For a rule these helpers cannot express, such as a flag written on its own or a condition on every
+value of a key, write a [custom matcher](./custom-matchers.md) over the raw query string:
+
+```rust
+use http::Request;
+use warded::{
+    Head, Matcher, Selector, match_fn,
+    matchers::{exact_path, get},
+};
+
+/// Match a bare `name`, such as `?debug`, but not `debug=` or `debug=1`.
+fn bare_flag(name: &'static str) -> impl Matcher + Clone {
+    match_fn(move |head| {
+        head.uri()
+            .query()
+            .is_some_and(|query| query.split('&').any(|piece| piece == name))
+    })
+}
+
+/// Match when `name` occurs, and every occurrence is `name=value` with a value from `allowed`.
+fn only_values(name: &'static str, allowed: &'static [&'static str]) -> impl Matcher + Clone {
+    match_fn(move |head| {
+        let mut pieces = head
+            .uri()
+            .query()
+            .into_iter()
+            .flat_map(|query| query.split('&'))
+            .filter(|piece| piece.split_once('=').map_or(*piece, |(key, _)| key) == name)
+            .peekable();
+        pieces.peek().is_some()
+            && pieces.all(|piece| {
+                piece
+                    .split_once('=')
+                    .is_some_and(|(_, value)| allowed.contains(&value))
+            })
+    })
+}
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let search = || get().and(exact_path("/search"));
+    let routes = Selector::new()
+        .route(search().and(bare_flag("debug")), "debug view")
+        .route(
+            search().and(only_values("tag", &["rust", "web"])),
+            "known tags",
+        )
+        .route(search(), "results page");
+
+    let select = |uri: &str| -> Result<_, Box<dyn std::error::Error>> {
+        let request = Request::builder().uri(uri).body(())?;
+        let selected = routes.select(&Head::from_request(&request))?;
+        Ok(selected.map(|selected| *selected.target))
+    };
+    assert_eq!(select("/search?q=rust&debug")?, Some("debug view"));
+    assert_eq!(select("/search?debug=1")?, Some("results page"));
+    assert_eq!(select("/search?tag=web&tag=rust")?, Some("known tags"));
+    // One tag outside the list is enough to miss.
+    assert_eq!(select("/search?tag=rust&tag=go")?, Some("results page"));
+    Ok(())
+}
+```
+
 ## HTTP version
 
 `version(http::Version::HTTP_2)` matches requests the server received over that HTTP version. It
@@ -176,7 +262,7 @@ connection from the proxy to your application, not the client's connection.
 ## Combining conditions
 
 Conditions combine freely, and a route may use any of them without a path. Helpers that take a
-string, such as `exact_path`, `header_eq` and `param_pair`, copy it, so you can build routes from
+string, such as `exact_path`, `header_eq` and `param_eq`, copy it, so you can build routes from
 configuration read at startup. [How selection
 works](./selection.md#combinators-and-evaluation-order) explains evaluation order, and [custom
 matchers](./custom-matchers.md) cover conditions these helpers do not, such as the request host.

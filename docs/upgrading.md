@@ -12,6 +12,33 @@ To upgrade, change the exact version in `Cargo.toml` and run `cargo update --wor
 skip releases, apply the section of each listed release between your version and the new one,
 oldest first.
 
+## From 0.1.0-beta.5
+
+The query-string helpers now follow the header helpers. `param_pair` is renamed to
+`param_any_eq`, and matches as before: at least one occurrence of the key is `key=value`. The new
+`param_eq` is stricter and matches only when the key occurs exactly once, like `header_eq`:
+
+| 0.1.0-beta.5           | Now                      | Matches when                                      |
+| ---------------------- | ------------------------ | ------------------------------------------------- |
+| `matchers::param_pair` | `matchers::param_any_eq` | At least one occurrence of the key is `key=value` |
+| (none)                 | `matchers::param_eq`     | The key occurs exactly once, as `key=value`       |
+
+To keep your routes' behavior, replace each `param_pair` with `param_any_eq`. The compiler
+reports every remaining use of the old name. `param_present` and `ParamMatcher` are unchanged.
+
+```diff
+-use warded::matchers::{exact_path, param_pair};
++use warded::matchers::{exact_path, param_any_eq};
+
+-let export = exact_path("/search").and(param_pair("format", "csv"));
++let export = exact_path("/search").and(param_any_eq("format", "csv"));
+```
+
+Where a key should appear only once, such as `?format=csv` or `?lang=fr`, consider `param_eq`
+instead. A request that repeats the key, such as `?format=json&format=csv`, then misses the route
+and reaches a later one, where `param_any_eq` would have selected it. See [query
+parameters](./conditions.md#query-parameters).
+
 ## From 0.1.0-beta.4
 
 `path` refuses a parameter name that contains `:` or whitespace. Such names come from other

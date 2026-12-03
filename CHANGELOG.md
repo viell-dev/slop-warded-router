@@ -5,6 +5,14 @@
 Changes on [`main`](https://github.com/viell-dev/slop-warded-router/blob/main/CHANGELOG.md#unreleased)
 appear here before the next release.
 
+- **Breaking:** align the query-string helpers with the header helpers before the API freezes.
+  `param_pair` is renamed to `param_any_eq`, with the same matching and no deprecated alias. The
+  new `param_eq` matches only when the key occurs exactly once, as `key=value`, so a repeated key
+  misses like a repeated field under `header_eq`. The conditions guide explains repeated keys and
+  shows custom matchers for a bare flag and for a condition on every value of a key, and the
+  negotiation guide's language link uses `param_eq`. The
+  [upgrading guide](https://viell-dev.github.io/slop-warded-router/upgrading.html) shows the
+  change. [#54](https://github.com/viell-dev/slop-warded-router/issues/54)
 - Document that clients percent-encode spaces, braces and non-ASCII characters in a path before
   sending it, so a pattern's literal text has to be written as they send it
   ([#44](https://github.com/viell-dev/slop-warded-router/issues/44)).

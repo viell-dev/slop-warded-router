@@ -71,7 +71,7 @@ fn every_required_dimension_can_participate_without_a_path() {
         .and(version(Version::HTTP_2))
         .and(secured())
         .and(header_eq("x-mode", "preview").unwrap())
-        .and(param_pair("revision", "2"));
+        .and(param_eq("revision", "2"));
     for missing in 0..6 {
         let mut request = Request::builder()
             .method(if missing == 1 { "POST" } else { "GET" })
@@ -175,15 +175,16 @@ fn raw_path_and_query_rules_do_not_normalize_or_lose_repetitions() {
         .unwrap();
     assert_eq!(captures.get("value"), Some("a%2Fb"));
     for matcher in [
-        param_pair("x", "2"),
-        param_pair("space", "a+b"),
-        param_pair("encoded", "%31"),
-        param_pair("empty", ""),
+        param_any_eq("x", "2"),
+        param_eq("space", "a+b"),
+        param_eq("encoded", "%31"),
+        param_eq("empty", ""),
     ] {
         assert!(matches(&matcher, &request));
     }
-    assert!(!matches(&param_pair("encoded", "1"), &request));
-    assert!(!matches(&param_pair("flag", ""), &request));
+    assert!(!matches(&param_eq("x", "2"), &request));
+    assert!(!matches(&param_any_eq("encoded", "1"), &request));
+    assert!(!matches(&param_any_eq("flag", ""), &request));
     assert!(matches(&param_present("flag"), &request));
     assert!(
         path("/{*rest}")
@@ -193,6 +194,43 @@ fn raw_path_and_query_rules_do_not_normalize_or_lose_repetitions() {
             .is_some()
     );
     assert!(path("/{unfinished").is_err());
+}
+
+#[test]
+fn param_eq_requires_one_occurrence_like_header_eq() {
+    for (query, eq, any_eq) in [
+        ("format=csv", true, true),
+        ("q=rust&format=csv", true, true),
+        ("format=csv&format=csv", false, true),
+        ("format=json&format=csv", false, true),
+        ("format=csv&format", false, true),
+        ("format&format=csv", false, true),
+        ("format=csv&format=", false, true),
+        ("format=json", false, false),
+        ("format", false, false),
+        ("formats=csv&format=csv", true, true),
+        ("format=csv=1", false, false),
+        ("", false, false),
+    ] {
+        let request = Request::builder()
+            .uri(format!("/search?{query}"))
+            .body(())
+            .unwrap();
+        assert_eq!(matches(&param_eq("format", "csv"), &request), eq, "{query}");
+        assert_eq!(
+            matches(&param_any_eq("format", "csv"), &request),
+            any_eq,
+            "{query}"
+        );
+    }
+    let no_query = Request::builder().uri("/search").body(()).unwrap();
+    assert!(!matches(&param_eq("format", "csv"), &no_query));
+    assert!(!matches(&param_present("format"), &no_query));
+    // A bare key is one occurrence without a value, so it differs from an empty value.
+    let bare = Request::builder().uri("/?flag").body(()).unwrap();
+    assert!(!matches(&param_eq("flag", ""), &bare));
+    let empty = Request::builder().uri("/?flag=").body(()).unwrap();
+    assert!(matches(&param_eq("flag", ""), &empty));
 }
 
 #[test]
@@ -298,7 +336,7 @@ fn query_method_helper_matches_only_the_exact_query_method() {
         .route(
             query()
                 .and(path("/reports/{id}").unwrap())
-                .and(param_pair("q", "1")),
+                .and(param_eq("q", "1")),
             "query report",
         )
         .route(path("/reports/{id}").unwrap(), "other report");
@@ -369,7 +407,8 @@ fn borrowed_configuration_is_owned_by_registered_matchers() {
                 .and(header_eq(name, value).unwrap())
                 .and(header_any_eq(name, value).unwrap())
                 .and(header_present(name).unwrap())
-                .and(param_pair(key, value))
+                .and(param_eq(key, value))
+                .and(param_any_eq(key, value))
                 .and(param_present(key)),
             "configured",
         )
@@ -440,7 +479,12 @@ fn raw_presence_and_any_value_helpers_have_negative_cases() {
             .unwrap()
             .is_some()
     );
-    assert!(param_pair("other", "fr").evaluate(&head).unwrap().is_some());
+    assert!(
+        param_any_eq("other", "fr")
+            .evaluate(&head)
+            .unwrap()
+            .is_some()
+    );
 }
 
 #[test]

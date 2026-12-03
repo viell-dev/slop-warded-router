@@ -21,6 +21,7 @@ test("all header and raw-query conditions must match before an alternative wins"
     ["/variants?kind=summary", {}],
     ["/variants?kind=detail", { "x-mode": "preview" }],
     ["/variants?kind=%73ummary", { "x-mode": "preview" }],
+    ["/variants?kind=summary&kind=summary", { "x-mode": "preview" }],
   ] as const) {
     const response = await request.get(url, { headers });
     expect(response.status()).toBe(200);
