@@ -185,7 +185,7 @@ and deploys the result. Its [resolution script](../.github/scripts/pages-resolve
 - after a Release run, a run whose `publish` job did not succeed, or a tag that names another
   commit than the run;
 - for corrections, a `site-<version>` branch that does not descend from the tag, or that changes,
-  adds, removes or renames any file outside `docs/`.
+  adds, removes or renames any file outside `docs/` other than the workspace `Cargo.lock`.
 
 ### Settings
 
