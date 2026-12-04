@@ -1,5 +1,11 @@
 name: Release
 
+# Pushing an unprefixed version tag publishes that tag's commit on crates.io through Trusted
+# Publishing; internals/release.md describes the procedure. verify checks the tag, its commit and
+# CI on main, which tested that commit. package builds the packaged source, which runs the
+# dependencies' build scripts, so it may not request a registry token. publish, the only job in
+# the crates-io environment and the only one that may, packages the commit again without building
+# anything, requires the same bytes, and uploads them only when the index lacks the version.
 on:
   push:
     tags:
@@ -42,14 +48,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: bash .github/scripts/release-verify.sh
 
-  publish:
+  package:
     needs: verify
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    environment: crates-io
+    timeout-minutes: 30
     permissions:
       contents: read
-      id-token: write
+    outputs:
+      checksum: ${{ steps.package.outputs.checksum }}
     env:
       RELEASE_VERSION: ${{ needs.verify.outputs.version }}
     steps:
@@ -59,6 +65,8 @@ jobs:
           persist-credentials: false
       - name: Install pinned Rust
         run: rustup toolchain install
+      # cargo package builds the source extracted from the archive, as a user's build would; it
+      # does not run tests, which CI ran on this commit.
       - name: Build and hash the Cargo package
         id: package
         run: |
@@ -68,23 +76,45 @@ jobs:
           echo "checksum=$checksum" >> "$GITHUB_OUTPUT"
           printf 'Warded %s package SHA-256: %s\n' "$RELEASE_VERSION" "$checksum" |
             tee -a "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    needs: [verify, package]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: crates-io
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      RELEASE_VERSION: ${{ needs.verify.outputs.version }}
+      PACKAGE_SHA256: ${{ needs.package.outputs.checksum }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.verify.outputs.commit }}
+          persist-credentials: false
+      - name: Install pinned Rust
+        run: rustup toolchain install
+      # Without verification, Cargo compiles nothing, so no dependency's code runs in this job.
+      - name: Package the commit again without building it
+        run: |
+          cargo --version
+          cargo package --locked --no-verify --target-dir target
+          echo "$PACKAGE_SHA256  target/package/warded-$RELEASE_VERSION.crate" |
+            sha256sum --check ||
+            { echo "The package differs from the one that the package job built" >&2; exit 1; }
       - name: Check the crates.io index before authenticating
         id: index
-        env:
-          PACKAGE_SHA256: ${{ steps.package.outputs.checksum }}
         run: bash .github/scripts/release-index.sh check "$RELEASE_VERSION" "$PACKAGE_SHA256"
       # Also authenticate after a matching manual publication to exercise the OIDC setup.
       - name: Authenticate to crates.io
         id: auth
         uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
-      # The package step built and verified these bytes without the token. Skipping the repeated
-      # build keeps dependency build scripts away from the token; the next step checks the bytes.
+      # cargo publish packages the same bytes once more; the next step checks what the index got.
       - name: Publish the verified version
         if: steps.index.outputs.published == 'false'
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
         run: cargo publish --locked --no-verify --registry crates-io --target-dir target
       - name: Confirm the published checksum
-        env:
-          PACKAGE_SHA256: ${{ steps.package.outputs.checksum }}
         run: bash .github/scripts/release-index.sh confirm "$RELEASE_VERSION" "$PACKAGE_SHA256"

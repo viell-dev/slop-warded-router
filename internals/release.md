@@ -146,11 +146,16 @@ rm -- "$gate_output"
 
 Continue only after the gate succeeds: `git push origin "refs/tags/$version"`.
 
-The workflow checks that the tag equals the Cargo version
-and that its commit is reachable from `main`. Only the environment's publish job can request a
-registry token. It authenticates after a matching existing publication too, so a successful run also
-verifies the trusted-publisher configuration. An existing version only succeeds when its index
-checksum matches. The workflow uploads only when the version is missing, then confirms the checksum.
+The workflow's `verify` job checks that the tag equals the Cargo version and that its commit is
+reachable from `main`, with CI passed there. The `package` job builds the source extracted from the
+package, which runs the dependencies' build scripts, with only `contents: read`; it runs no tests,
+since CI ran them on that commit. Only the environment's `publish` job can request a registry token.
+Every step of a job with `id-token: write` can request one, so `publish` compiles nothing: it
+packages the commit again with `--no-verify` and requires the checksum that `package` reported, as
+Cargo packages a commit deterministically. It authenticates after a matching existing publication
+too, so a successful run also verifies the trusted-publisher configuration. An existing version only
+succeeds when its index checksum matches. The workflow uploads only when the version is missing,
+then confirms the checksum.
 
 ## Verify the publication
 
