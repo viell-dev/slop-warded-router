@@ -118,11 +118,12 @@ version in `docs/.nvmrc` (`fnm use` or `nvm use` in `docs/`) and the same two co
 dev` serves the site with live reload.
 
 The [Pages resolution tests](../.github/scripts/pages-test.sh) run in the Linux `checks` job with
-fake `gh` and `curl` commands. They cover SemVer precedence including prerelease numbers above 9,
-yanked and missing versions, index failures, tag format, correction-branch ancestry, files and
-renames outside `docs/`, and Release runs that did not publish. The Pages workflow itself runs only
-on `main` after a release or by dispatch, so its deployment is part of release
-verification.
+fake `gh`, `curl` and `sleep` commands. They cover SemVer precedence including prerelease numbers
+above 9, yanked and missing versions, index failures, tag format, correction-branch ancestry, files
+and renames outside `docs/`, and Release runs that did not publish. After a Release run, they cover
+an index that lists the version only after stale reads, one that never lists it within the wait,
+and failures that stop the run at once. The Pages workflow itself runs only on `main` after a
+release or by dispatch, so its deployment is part of release verification.
 
 ## Clean consumer
 

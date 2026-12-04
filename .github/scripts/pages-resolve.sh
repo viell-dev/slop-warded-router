@@ -7,6 +7,7 @@
 # A manual run sets TAG and CORRECTIONS (true or false). After a Release run, RELEASE_TAG,
 # RELEASE_COMMIT and RELEASE_JOBS_URL describe that run.
 set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/crates-index.sh"
 
 fail() {
     echo "$*" >&2
@@ -49,11 +50,37 @@ fi
 
 index="$(mktemp)"
 trap 'rm -f -- "$index"' EXIT
-status="$(curl --silent --show-error --connect-timeout 10 --max-time 30 --retry 2 \
-    --user-agent warded-pages --header 'Cache-Control: no-cache' \
-    --output "$index" --write-out '%{http_code}' https://index.crates.io/wa/rd/warded)" ||
-    fail "Could not read the crates.io index"
-[[ "$status" == 200 ]] || fail "crates.io sparse index returned HTTP $status"
+# The Release run's publish job confirmed the version in the index, but this job can still read a
+# copy cached before the upload, which does not list it yet. Copies may be cached for 10 minutes
+# (Cache-Control: max-age=600), so after a Release run the index is read again every 30 s while it
+# does not list the tag, for 11 minutes. Any other failure, including a listed version that is
+# yanked or not the newest, stops the run at once. A manual run reads the index once: its tag may
+# never have been published, and the person who started it can run it again.
+interval=30 wait_minutes=11 attempts=1
+if [[ "$GITHUB_EVENT_NAME" == workflow_run ]]; then
+    attempts=$((wait_minutes * 60 / interval + 1))
+fi
+for ((attempt = 1; attempt <= attempts; attempt++)); do
+    status="$(read_index "$index" warded-pages 2)" || fail "Could not read the crates.io index"
+    [[ "$status" == 200 ]] || fail "crates.io sparse index returned HTTP $status"
+    # Only a response that is Warded's index entry can be a stale copy worth reading again.
+    listed="$(jq -rs --arg tag "$tag" '
+        if length == 0 or any(.[];
+                type != "object" or .name != "warded" or (.vers | type) != "string") then
+            error("invalid Warded index response")
+        else
+            any(.[]; .vers == $tag)
+        end
+    ' "$index")" || fail "The crates.io index lists no usable Warded version"
+    [[ "$listed" == false ]] || break
+    if ((attempt < attempts)); then
+        echo "The crates.io index does not list $tag yet; reading it again in $interval s"
+        sleep "$interval"
+    fi
+done
+if [[ "$listed" == false && "$GITHUB_EVENT_NAME" == workflow_run ]]; then
+    fail "The crates.io index still did not list $tag after $wait_minutes minutes"
+fi
 # Semantic Versioning precedence: a release outranks its prereleases, and prerelease identifiers
 # compare numerically when they are numbers, below any alphanumeric identifier.
 newest="$(jq -ers '

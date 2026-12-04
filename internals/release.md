@@ -206,9 +206,12 @@ Configure these before the first deployment. Each is reversible; none affects re
 ### Deploy a release's site
 
 A successful Release run that published its version starts the workflow through `workflow_run`.
-It builds the released tag and deploys it. To deploy by hand, for example after fixing a failed
-run, dispatch **Pages** on `main` with `tag` set to the newest release's version and `corrections`
-left off.
+It builds the released tag and deploys it. A cached copy of the crates.io index can predate the
+upload for up to 10 minutes, so while the index does not list the new version, the run reads it
+again every 30 seconds for 11 minutes before failing. Any other index failure fails the run at
+once. To deploy by hand, for example after fixing a failed run, dispatch **Pages** on `main` with
+`tag` set to the newest release's version and `corrections` left off. A manual run reads the index
+once.
 
 After the run, open the site and its `version.json`, and check the version, tag commit and built
 commit against the release record.
