@@ -10,7 +10,8 @@ cd "$scratch"
 tag_commit=1111111111111111111111111111111111111111
 branch_commit=2222222222222222222222222222222222222222
 export GITHUB_REPOSITORY=example/warded GITHUB_OUTPUT="$scratch/output"
-export TEST_INDEX="$scratch/index" TEST_COMPARE="$scratch/compare" TEST_JOBS="$scratch/jobs"
+export TEST_DIR="$scratch" TEST_COMPARE="$scratch/compare" TEST_JOBS="$scratch/jobs"
+export TEST_CALLS="$scratch/calls" TEST_SLEEPS="$scratch/sleeps"
 export TEST_TAG_COMMIT="$tag_commit" TEST_BRANCH_COMMIT="$branch_commit"
 
 mkdir bin
@@ -46,19 +47,32 @@ case "$path" in
 esac
 jq -r "$filter" <<< "$body"
 BASH
-# curl ... --output <file> ... <URL>, copying TEST_INDEX and printing TEST_STATUS.
+# curl ... --output <file> ... <URL>. Each call copies the next file in TEST_DIR that TEST_INDEXES
+# names and prints the next status in TEST_STATUS. Both are space-separated lists whose last entry
+# repeats, and TEST_CALLS counts the calls. "fail" stands for a transport error such as a timeout.
 cat > bin/curl <<'BASH'
 #!/usr/bin/env bash
 set -euo pipefail
+read -ra indexes <<< "${TEST_INDEXES:-index}"
+read -ra statuses <<< "${TEST_STATUS:-200}"
+calls=0
+[[ ! -f "$TEST_CALLS" ]] || calls="$(< "$TEST_CALLS")"
+echo $((calls + 1)) > "$TEST_CALLS"
+status="${statuses[calls]:-${statuses[-1]}}"
 [[ "${!#}" == https://index.crates.io/wa/rd/warded ]]
-[[ "${TEST_STATUS:-200}" != fail ]] || exit 28
+[[ "$status" != fail ]] || exit 28
 for ((i = 1; i < $#; i++)); do
     if [[ "${!i}" == --output ]]; then
         output=$((i + 1))
-        cp "$TEST_INDEX" "${!output}"
+        cp "$TEST_DIR/${indexes[calls]:-${indexes[-1]}}" "${!output}"
     fi
 done
-echo "${TEST_STATUS:-200}"
+echo "$status"
+BASH
+# The resolution waits between index reads; the tests record the waits instead.
+cat > bin/sleep <<'BASH'
+#!/usr/bin/env bash
+echo "$1" >> "$TEST_SLEEPS"
 BASH
 chmod +x bin/*
 
@@ -71,6 +85,14 @@ expect_failure() {
     fi
     grep -F -- "$message" "$scratch/log"
 }
+expect_reads() {
+    local reads
+    reads="$(< "$TEST_CALLS")"
+    if [[ "$reads" != "$1" ]]; then
+        echo "Expected $1 index reads, got $reads" >&2
+        exit 1
+    fi
+}
 
 published() {
     for version in "$@"; do
@@ -81,7 +103,7 @@ published() {
         fi
         jq -nc --arg version "$version" --argjson yanked "$yanked" \
             '{name:"warded",vers:$version,cksum:("0" * 64),yanked:$yanked}'
-    done > "$TEST_INDEX"
+    done > "$scratch/index"
 }
 changes() {
     jq -n --arg status "$1" '{status:$status,files:[]}' > "$TEST_COMPARE"
@@ -96,6 +118,8 @@ changes() {
 }
 resolve() {
     : > "$GITHUB_OUTPUT"
+    : > "$TEST_SLEEPS"
+    rm -f -- "$TEST_CALLS"
     bash "$scripts/pages-resolve.sh"
 }
 
@@ -176,4 +200,43 @@ for conclusion in skipped failure cancelled; do
 done
 jobs success
 RELEASE_COMMIT="$branch_commit" expect_failure 'not the released commit' resolve
+
+# A cached copy of the index can predate the release. After a Release run, the index is read again
+# while it does not list the tag, for longer than the index's 10-minute cache lifetime.
+published 0.1.0-beta.3
+mv "$scratch/index" "$scratch/stale"
+published 0.1.0-beta.3 0.1.0-beta.4
+TEST_INDEXES='stale stale stale index' resolve | grep -F 'does not list 0.1.0-beta.4 yet'
+grep -Fx "tag=0.1.0-beta.4" "$GITHUB_OUTPUT"
+expect_reads 4
+TEST_INDEXES=stale expect_failure 'still did not list 0.1.0-beta.4 after 11 minutes' resolve
+expect_reads 23
+(($(awk '{ total += $1 } END { print total }' "$TEST_SLEEPS") >= 600))
+# Every other failure stops at once, also after a stale read.
+TEST_INDEXES='stale index' TEST_STATUS='200 503' expect_failure 'returned HTTP 503' resolve
+expect_reads 2
+TEST_INDEXES='stale index' TEST_STATUS='200 fail' \
+    expect_failure 'Could not read the crates.io index' resolve
+expect_reads 2
+TEST_STATUS=404 expect_failure 'returned HTTP 404' resolve
+expect_reads 1
+printf 'not JSON\n' > "$scratch/broken"
+: > "$scratch/empty"
+jq -c '.name = "other"' "$scratch/stale" > "$scratch/foreign"
+printf '"0.1.0-beta.4"\n' > "$scratch/scalar"
+for index in broken empty foreign scalar; do
+    TEST_INDEXES="$index" expect_failure 'lists no usable Warded version' resolve
+    expect_reads 1
+done
+published 0.1.0-beta.4!
+expect_failure 'lists no usable Warded version' resolve
+expect_reads 1
+published 0.1.0-beta.4 0.1.0-beta.5
+expect_failure 'not the newest published version, 0.1.0-beta.5' resolve
+expect_reads 1
+# A manual run reads the index once.
+published 0.1.0-beta.3 0.1.0-beta.4
+GITHUB_EVENT_NAME=workflow_dispatch TAG=0.1.0-beta.4 CORRECTIONS=false TEST_INDEXES='stale index' \
+    expect_failure 'not the newest published version, 0.1.0-beta.3' resolve
+expect_reads 1
 echo "Pages resolution tests passed"

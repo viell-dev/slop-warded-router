@@ -35,7 +35,8 @@ jobs:
     # A Release run that failed published nothing; the script checks the publish job itself.
     if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    # After a Release run, the resolution can wait 11 minutes for the index to list the version.
+    timeout-minutes: 15
     permissions:
       actions: read
       contents: read

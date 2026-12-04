@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/crates-index.sh"
 
 mode=$1
 version=$2
@@ -11,10 +12,7 @@ trap 'rm -f -- "$index_body"' EXIT
 
 index_checksum() {
     local status
-    status="$(curl --silent --show-error --connect-timeout 10 --max-time 30 --retry "$curl_retries" \
-        --user-agent warded-release --header 'Cache-Control: no-cache' \
-        --output "$index_body" --write-out '%{http_code}' https://index.crates.io/wa/rd/warded)" ||
-        return 1
+    status="$(read_index "$index_body" warded-release "$curl_retries")" || return 1
     case "$status" in
         404) echo missing ;;
         200)
