@@ -89,15 +89,23 @@ changelog_version="$(matches -m 1 -E '^## [0-9]' CHANGELOG.md | sed -E 's/^## ([
 release_versions="$(
     printf '%s\n' "$pin_versions" "$link_versions" "$changelog_version" | sed '/^$/d' | sort -u
 )"
+# The install commands use the same form as the install pin, and no command uses the other form.
+# A stable version's pages may still mention an exact TOML pin as an alternative.
 if [[ "$package_version" == *-* ]]; then
     install_pin="warded = \"=$package_version\""
+    install_command="cargo add warded@=$package_version"
+    other_command='warded@[0-9]'
 else
     install_pin="warded = \"$package_version\""
+    install_command="cargo add warded@$package_version"
+    other_command='warded@='
 fi
 if [[ "$release_versions" != "$package_version" || "$changelog_version" != "$package_version" ]] ||
-    ! grep -qF "$install_pin" README.md || ! grep -qF "$install_pin" "${site_pages[@]}"; then
-    printf 'README, site pages and CHANGELOG must pin and name only %s; found:\n%s\n' \
-        "$package_version" "$release_versions" >&2
+    ! grep -qF "$install_pin" README.md || ! grep -qF "$install_pin" "${site_pages[@]}" ||
+    ! grep -qF "$install_command" README.md || ! grep -qF "$install_command" "${site_pages[@]}" ||
+    [[ -n "$(matches -hE "$other_command" "${texts[@]}")" ]]; then
+    printf 'README, site pages and CHANGELOG must pin and name only %s, as %s; found:\n%s\n' \
+        "$package_version" "$install_command" "$release_versions" >&2
     exit 1
 fi
 links="$(readme_links)"

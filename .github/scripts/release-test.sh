@@ -201,8 +201,10 @@ release_version="$(sed -nE 's/^version = "([^"]+)"$/\1/p' "$root/Cargo.toml" | h
 # A prerelease's install pin is exact; a stable version's is a plain requirement.
 if [[ "$release_version" == *-* ]]; then
     release_pin="=$release_version"
+    other_pin="$release_version"
 else
     release_pin="$release_version"
+    other_pin="=$release_version"
 fi
 text_case() {
     rm -rf -- "$scratch/text"
@@ -261,6 +263,10 @@ stale readme_append '\nSee https://docs.rs/warded/0.0.0-stale.\n'
 stale readme_append "\n${fence}toml\nwarded = \"0.0.0-stale\"\n${fence}\n"
 stale readme_append "\n${fence}sh\ncargo add warded@0.0.0-stale http@1.5\n${fence}\n"
 stale sed -i "s/warded = \"$release_pin\"/warded = \"0.1\"/g" "$scratch/text/README.md"
+# The install commands must use the version's pin form, in the README and on the site.
+stale sed -i "s/warded@$release_pin /warded@$other_pin /g" "$scratch/text/README.md"
+stale sed -i "s/warded@$release_pin /warded@$other_pin /g" "$scratch/text"/docs/*.md
+stale readme_append "\n${fence}sh\ncargo add warded@$other_pin\n${fence}\n"
 stale sed -i -E "s/^## $release_version( |\$)/## 0.0.0-stale\\1/" "$scratch/text/CHANGELOG.md"
 only_unreleased() {
     printf '# Changes\n\n## Unreleased\n' > "$scratch/text/CHANGELOG.md"
