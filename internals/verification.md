@@ -13,8 +13,8 @@ bash scripts/check.sh
 The [script](../scripts/check.sh) anchors itself to the checkout root and derives the packaged
 manifest from Cargo's current package identity. It first runs the [release text
 check](../scripts/check-release-text.sh). That check requires the README and a site page to pin
-that version, exactly with `=` for a prerelease and as a plain requirement for a stable
-version, the install pins and version-pinned links of the README and every site page and the
+that version and its `cargo add` command, exactly with `=` for a prerelease and as a plain
+requirement for a stable version, the install pins and version-pinned links of the README and every site page and the
 latest changelog release heading to name only that version, and every README link to be absolute
 or an in-page anchor. crates.io resolves relative README links against the default branch. The
 script then runs formatting, Clippy on all targets of both workspace members (the library and

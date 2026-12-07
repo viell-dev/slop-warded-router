@@ -1,8 +1,9 @@
 # Security policy
 
 Warded is distributed through crates.io. The supported line is `0.1`. Security fixes land on
-`main` and ship in a new `0.1.x` release, which `cargo update --package warded` installs. To use
-a fix before publication, pin a tested commit `rev`.
+`main` and ship in a new `0.1.x` release, which `cargo update --package warded` installs under
+the recommended `warded = "0.1.0"` requirement; with an exact `=` pin, change the pin first. To
+use a fix before publication, pin a tested commit `rev`.
 
 ## Reporting a vulnerability
 

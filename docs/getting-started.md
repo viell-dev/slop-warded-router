@@ -166,7 +166,8 @@ To take a later `0.1.x` release, run `cargo update --package warded`. For a new 
 such as `0.2.0`, change the version in `Cargo.toml`, run `cargo update --workspace`, and read
 [upgrading](./upgrading.md) for the steps it needs. To remove Warded, delete its calls and
 imports, then run `cargo remove warded`, which also refreshes the lockfile. To recover a working
-state, restore your code and your `Cargo.lock`, which records the exact version it used.
+state, restore your code, `Cargo.toml` and `Cargo.lock` together; the lockfile records the exact
+version it used.
 
 ## Try the repository examples
 
