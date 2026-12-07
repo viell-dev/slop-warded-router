@@ -8,9 +8,15 @@ This page lists the releases whose upgrade needs changes to your code, newest fi
 says what changed and what to do. A release that is not listed needs nothing beyond the new
 version, and the [changelog](./changelog.md) lists every change.
 
-To upgrade, change the exact version in `Cargo.toml` and run `cargo update --workspace`. When you
-skip releases, apply the section of each listed release between your version and the new one,
+To upgrade within `0.1`, run `cargo update --package warded`. Otherwise change the version in
+`Cargo.toml` and run `cargo update --workspace`. When you skip releases, apply the section of each listed release between your version and the new one,
 oldest first.
+
+## From 0.1.0-beta.6 or 0.1.0-rc.1
+
+`0.1.0` has the same source as both apart from the version, so your code needs no change. If you
+pinned the prerelease with `=`, replace the pin with `warded = "0.1.0"` to receive later `0.1.x`
+fixes through `cargo update`; see [versions](./versions.md#choose-a-version-requirement).
 
 ## From 0.1.0-beta.5
 

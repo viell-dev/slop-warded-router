@@ -5,6 +5,19 @@
 Changes on [`main`](https://github.com/viell-dev/slop-warded-router/blob/main/CHANGELOG.md#unreleased)
 appear here before the next release.
 
+## 0.1.0
+
+The first stable release, approved by the owner in
+[#68](https://github.com/viell-dev/slop-warded-router/issues/68). It has the same source as
+`0.1.0-rc.1` and `0.1.0-beta.6` apart from the version; upgrading from either needs no code
+changes. Every `0.1.x` release keeps the public API, the documented routing, capture, negotiation
+and dispatch behavior, the feature names `tower` and `negotiation` and the Rust 1.99.1 minimum;
+an intentional breaking change waits for 0.2.0.
+
+- **Install:** the README and getting started now add `warded = "0.1.0"`, a requirement that
+  accepts later `0.1.x` releases, instead of an exact prerelease pin. The versions page explains
+  the choice and how to pin exactly, and the upgrading page covers moving from a prerelease pin.
+
 ## 0.1.0-rc.1
 
 The release candidate for `0.1.0`, approved by the owner in

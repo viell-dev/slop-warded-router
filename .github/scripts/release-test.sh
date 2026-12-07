@@ -198,6 +198,12 @@ expect_failure 'invalid Warded index response' index check "$TEST_VERSION" "$TES
 # The release text check runs on copies of the repository's README, changelog and site pages.
 root="$(cd "$scripts/../.." && pwd)"
 release_version="$(sed -nE 's/^version = "([^"]+)"$/\1/p' "$root/Cargo.toml" | head -n 1)"
+# A prerelease's install pin is exact; a stable version's is a plain requirement.
+if [[ "$release_version" == *-* ]]; then
+    release_pin="=$release_version"
+else
+    release_pin="$release_version"
+fi
 text_case() {
     rm -rf -- "$scratch/text"
     mkdir -p "$scratch/text/docs"
@@ -252,7 +258,9 @@ stale readme_append \
 stale readme_append "\n${fence}toml\n  warded = \"=0.0.0-stale\"\n${fence}\n"
 stale readme_append "\n${fence}sh\ncargo add warded@=0.0.0-stale http@1.5\n${fence}\n"
 stale readme_append '\nSee https://docs.rs/warded/0.0.0-stale.\n'
-stale sed -i "s/warded = \"=$release_version\"/warded = \"0.1\"/g" "$scratch/text/README.md"
+stale readme_append "\n${fence}toml\nwarded = \"0.0.0-stale\"\n${fence}\n"
+stale readme_append "\n${fence}sh\ncargo add warded@0.0.0-stale http@1.5\n${fence}\n"
+stale sed -i "s/warded = \"$release_pin\"/warded = \"0.1\"/g" "$scratch/text/README.md"
 stale sed -i -E "s/^## $release_version( |\$)/## 0.0.0-stale\\1/" "$scratch/text/CHANGELOG.md"
 only_unreleased() {
     printf '# Changes\n\n## Unreleased\n' > "$scratch/text/CHANGELOG.md"
@@ -286,7 +294,7 @@ nested_page() {
 }
 stale nested_page
 without_site_pin() {
-    sed -i "/warded = \"=$release_version\"/d" "$scratch/text"/docs/*.md
+    sed -i "/warded = \"$release_pin\"/d" "$scratch/text"/docs/*.md
 }
 stale without_site_pin
 # Pages of installed site tooling are not site pages.

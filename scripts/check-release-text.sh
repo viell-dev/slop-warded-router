@@ -7,6 +7,10 @@
 # that release, so its pages follow the same rules for pins and pinned links, and one of them
 # must show the install pin. crates.io resolves relative README links against the default
 # branch, so every README link must be absolute or an in-page anchor.
+#
+# A prerelease is installed with an exact `=` pin, because Cargo would otherwise move to a later
+# prerelease that may change behavior. A stable version is installed with a plain requirement,
+# which Cargo reads as a caret requirement, so consumers receive compatible fixes.
 set -euo pipefail
 
 package_version="${1:?Usage: check-release-text.sh <package version>}"
@@ -74,8 +78,8 @@ fi
 texts=(README.md "${site_pages[@]}")
 
 pin_versions="$(
-    matches -hoE "warded@=[^' ]+|^[[:space:]]*warded *= *(\{.*version *= *)?\"=[^\"]+\"" \
-        "${texts[@]}" | sed -E 's/.*=//; s/"$//'
+    matches -hoE "warded@=?[0-9][^' ]*|^[[:space:]]*warded *= *(\{.*version *= *)?\"=?[^\"]+\"" \
+        "${texts[@]}" | sed -E 's/^.*warded@=?//; s/^.*"=?([^"]+)"$/\1/'
 )"
 link_versions="$(
     matches -hoE 'slop-warded-router/(blob|tree)/[0-9][^/)#>]*|(crates|docs\.rs)/warded/[0-9][^/)#>]*' \
@@ -85,7 +89,11 @@ changelog_version="$(matches -m 1 -E '^## [0-9]' CHANGELOG.md | sed -E 's/^## ([
 release_versions="$(
     printf '%s\n' "$pin_versions" "$link_versions" "$changelog_version" | sed '/^$/d' | sort -u
 )"
-install_pin="warded = \"=$package_version\""
+if [[ "$package_version" == *-* ]]; then
+    install_pin="warded = \"=$package_version\""
+else
+    install_pin="warded = \"$package_version\""
+fi
 if [[ "$release_versions" != "$package_version" || "$changelog_version" != "$package_version" ]] ||
     ! grep -qF "$install_pin" README.md || ! grep -qF "$install_pin" "${site_pages[@]}"; then
     printf 'README, site pages and CHANGELOG must pin and name only %s; found:\n%s\n' \

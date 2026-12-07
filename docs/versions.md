@@ -1,5 +1,5 @@
 ---
-description: "How Warded numbers its releases, what alpha, beta and release candidate mean, and how to pin a version."
+description: "How Warded numbers its releases, what each 0.1.x release keeps, and how to choose a version requirement."
 ---
 
 # Versions
@@ -9,22 +9,26 @@ site describes is shown in the navigation bar.
 
 ## Release stages
 
-The first release line is `0.1.0`. Its prereleases pass through three stages:
+The first release line is `0.1`, and `0.1.0` is its first stable release. Its prereleases passed
+through three stages:
 
 - **Alpha:** the scope and core behavior were still changing.
 - **Beta:** the agreed features of the first release were in place, and work concentrated on
   fixes, documentation and polish. A beta could still change public names or behavior when that
   fixed a real problem; [upgrading](./upgrading.md) lists every such change.
-- **Release candidate:** a build intended to become the stable release unchanged. Warded is a
-  release candidate. Its public API and documented behavior are those `0.1.0` is meant to keep;
-  a fix needed before then comes as a new release candidate.
+- **Release candidate:** a build intended to become the stable release unchanged. `0.1.0-rc.1`
+  became `0.1.0` with only its version changed.
 
-## Pin the exact version
+## Choose a version requirement
 
-Install with an exact requirement, the version prefixed with `=`, as [getting
-started](./getting-started.md#install) does. A plain requirement without `=` also allows Cargo to
-move to a later prerelease of 0.1.0 when you run `cargo update`, which can include the changes
-betas are allowed to make. With the exact pin you choose when to upgrade.
+Install with a plain requirement such as `0.1.0`, as [getting
+started](./getting-started.md#install) does. Cargo reads it as `^0.1.0`: any `0.1.x` release from
+`0.1.0` on, never `0.2.0` and never a prerelease, so `cargo update` brings in fixes, including
+security fixes, without breaking your code.
+
+To choose every upgrade yourself, pin the exact version with `=`, as in `warded = "=0.1.0"`. A
+later prerelease, such as one of `0.2.0`, needs that exact pin, because a prerelease can still
+change public names or behavior.
 
 The [crates.io version list](https://crates.io/crates/warded/versions) shows every published
 version, and this command describes the latest one:
@@ -33,9 +37,9 @@ version, and this command describes the latest one:
 cargo info warded
 ```
 
-## What a stable 0.1 release keeps
+## What a 0.1 release keeps
 
-From the first stable `0.1.0`, every `0.1.x` release keeps:
+Every `0.1.x` release keeps:
 
 - the public API;
 - the documented routing, capture, negotiation and dispatch behavior;
