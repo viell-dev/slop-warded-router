@@ -6,20 +6,19 @@ first route whose conditions all hold is selected, so a route that fails on a he
 lets selection continue. Matching never reads the request body, and an optional Tower adapter
 dispatches to Axum handlers or any other Tower service.
 
-**Release candidate.** The latest release is [`0.1.0-rc.1` on crates.io][crate], intended to
-become `0.1.0` unchanged. The [documentation site][site] has guides for each task, and the [API
-reference] is on docs.rs.
+The latest release is [`0.1.0` on crates.io][crate], the first stable release. The
+[documentation site][site] has guides for each task, and the [API reference] is on docs.rs.
 
 Agents write and maintain Warded. No person reviews the code. See [CONTRIBUTING.md] for
 contribution and verification expectations.
 
 ## Install
 
-Warded requires Rust 1.99.1 or later. In your Cargo project, add the exact prerelease and the
-`http` types used in the example:
+Warded requires Rust 1.99.1 or later. In your Cargo project, add Warded and the `http` types used
+in the example:
 
 ```sh
-cargo add warded@=0.1.0-rc.1 http@1.5
+cargo add warded@0.1.0 http@1.5
 ```
 
 This adds the following to `Cargo.toml`:
@@ -27,7 +26,7 @@ This adds the following to `Cargo.toml`:
 ```toml
 [dependencies]
 http = "1.5"
-warded = "=0.1.0-rc.1"
+warded = "0.1.0"
 ```
 
 The default features are `tower`, for dispatching to Tower services, and `negotiation`, for the
@@ -109,8 +108,8 @@ vulnerabilities privately as the [security policy] describes.
 
 Licensed under either of [LICENSE-MIT] or [LICENSE-APACHE], at your option.
 
-[crate]: https://crates.io/crates/warded/0.1.0-rc.1
-[API reference]: https://docs.rs/warded/0.1.0-rc.1/warded/
+[crate]: https://crates.io/crates/warded/0.1.0
+[API reference]: https://docs.rs/warded/0.1.0/warded/
 [site]: https://viell-dev.github.io/slop-warded-router/
 [getting started]: https://viell-dev.github.io/slop-warded-router/getting-started.html
 [how selection works]: https://viell-dev.github.io/slop-warded-router/selection.html
@@ -127,5 +126,5 @@ Licensed under either of [LICENSE-MIT] or [LICENSE-APACHE], at your option.
 [CONTRIBUTING.md]: https://github.com/viell-dev/slop-warded-router/blob/main/CONTRIBUTING.md
 [GitHub issues]: https://github.com/viell-dev/slop-warded-router/issues
 [security policy]: https://github.com/viell-dev/slop-warded-router/blob/main/SECURITY.md
-[LICENSE-MIT]: https://github.com/viell-dev/slop-warded-router/blob/0.1.0-rc.1/LICENSE-MIT
-[LICENSE-APACHE]: https://github.com/viell-dev/slop-warded-router/blob/0.1.0-rc.1/LICENSE-APACHE
+[LICENSE-MIT]: https://github.com/viell-dev/slop-warded-router/blob/0.1.0/LICENSE-MIT
+[LICENSE-APACHE]: https://github.com/viell-dev/slop-warded-router/blob/0.1.0/LICENSE-APACHE

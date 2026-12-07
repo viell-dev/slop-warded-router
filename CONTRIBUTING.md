@@ -29,7 +29,7 @@ site built from each release's tag. Record unreleased user-facing changes in the
 deployment.
 
 Report suspected vulnerabilities using the [private GitHub route](./SECURITY.md). Security fixes
-land on `main` in the current 0.1.0 prerelease line.
+land on `main` and ship in the next `0.1.x` release.
 
 ## Security advisories
 

@@ -1,8 +1,8 @@
 # Security policy
 
-Warded is distributed through crates.io in its `0.1.0` prerelease line. Security fixes land on
-`main` and ship in a new version. Update to that release, or pin a tested commit `rev` to use
-the fix before publication.
+Warded is distributed through crates.io. The supported line is `0.1`. Security fixes land on
+`main` and ship in a new `0.1.x` release, which `cargo update --package warded` installs. To use
+a fix before publication, pin a tested commit `rev`.
 
 ## Reporting a vulnerability
 

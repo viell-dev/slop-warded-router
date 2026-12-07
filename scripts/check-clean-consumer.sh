@@ -71,9 +71,10 @@ TOML
         read_dependencies '^warded = [{] git = ' |
             sed "s/rev = \"<full commit SHA>\"/rev = \"$1\", default-features = false/" >> Cargo.toml
     else
-        read_dependencies '^warded = "=' |
-            sed "s/^warded = \"=[^\"]*\"$/warded = { version = \"=$1\", default-features = false }/" \
-                >> Cargo.toml
+        # The README pins a prerelease exactly and a stable version with a plain requirement; the
+        # check pins the version under test exactly either way.
+        local exact="warded = { version = \"=$1\", default-features = false }"
+        read_dependencies '^warded = "' | sed -E "s/^warded = \"=?[^\"]*\"$/$exact/" >> Cargo.toml
     fi
     cat >> Cargo.toml <<'TOML'
 axum = { version = "=0.8.9", default-features = false, features = ["http1", "tokio"], optional = true }

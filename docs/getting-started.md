@@ -14,11 +14,11 @@ a target yourself, or dispatching requests to Tower services.
 
 ## Install
 
-Warded needs Rust 1.99.1 or later. In your Cargo project, add the exact release and the `http`
-crate, whose request types the examples use:
+Warded needs Rust 1.99.1 or later. In your Cargo project, add Warded and the `http` crate,
+whose request types the examples use:
 
 ```sh
-cargo add warded@=0.1.0-rc.1 http@1.5
+cargo add warded@0.1.0 http@1.5
 ```
 
 This adds the following to `Cargo.toml`:
@@ -26,11 +26,11 @@ This adds the following to `Cargo.toml`:
 ```toml
 [dependencies]
 http = "1.5"
-warded = "=0.1.0-rc.1"
+warded = "0.1.0"
 ```
 
-The `=` pins this exact prerelease, so you choose when to move to the next one, such as the stable
-`0.1.0`; see [versions](./versions.md).
+This requirement accepts any later `0.1.x` release, which keeps the same API, so `cargo update`
+picks up fixes; see [versions](./versions.md).
 
 Two optional features are enabled by default:
 
@@ -43,7 +43,7 @@ Matching and selection work without either. To choose features yourself, turn of
 
 ```toml
 [dependencies]
-warded = { version = "=0.1.0-rc.1", default-features = false, features = ["negotiation"] }
+warded = { version = "0.1.0", default-features = false, features = ["negotiation"] }
 ```
 
 ## A first route table
@@ -162,10 +162,11 @@ Axum application.
 
 ## Update or remove
 
-To update, change the exact version in `Cargo.toml`, run `cargo update --workspace`, and read
-[upgrading](./upgrading.md) for the steps a release needs. To remove Warded, delete its calls and
+To take a later `0.1.x` release, run `cargo update --package warded`. For a new release line,
+such as `0.2.0`, change the version in `Cargo.toml`, run `cargo update --workspace`, and read
+[upgrading](./upgrading.md) for the steps it needs. To remove Warded, delete its calls and
 imports, then run `cargo remove warded`, which also refreshes the lockfile. To recover a working
-state, restore your code and add back the exact version it used.
+state, restore your code and your `Cargo.lock`, which records the exact version it used.
 
 ## Try the repository examples
 
@@ -200,6 +201,6 @@ site describes the latest release.
 - [Tower and Axum](./tower.md): serving routes from a real HTTP server.
 - The [API reference] on docs.rs lists every type and function.
 
-[source tag]: https://github.com/viell-dev/slop-warded-router/tree/0.1.0-rc.1
-[API reference]: https://docs.rs/warded/0.1.0-rc.1/warded/
+[source tag]: https://github.com/viell-dev/slop-warded-router/tree/0.1.0
+[API reference]: https://docs.rs/warded/0.1.0/warded/
 [unreleased]: https://github.com/viell-dev/slop-warded-router/blob/main/CHANGELOG.md#unreleased
