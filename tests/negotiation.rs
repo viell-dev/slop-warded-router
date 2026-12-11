@@ -498,3 +498,104 @@ fn a_refused_field_names_the_list_member_at_fault() {
         "invalid accept-language: malformed field at offset 2 of list member 3"
     );
 }
+
+#[test]
+fn the_preferred_offer_is_the_one_whose_condition_matches() {
+    let languages = |mode| Offers::languages(["en", "fr", "fr-CA"], mode).unwrap();
+    for (set, name, offers, fields) in [
+        (
+            Offers::media_types(["text/html", "application/json"]).unwrap(),
+            "accept",
+            &["text/html", "application/json"][..],
+            &[
+                (None, Some("text/html")),
+                (Some("*/*"), Some("text/html")),
+                (
+                    Some("application/json, text/*;q=0.5"),
+                    Some("application/json"),
+                ),
+                (Some("image/png"), None),
+                (Some(""), None),
+            ][..],
+        ),
+        (
+            languages(LanguageMatching::Lookup),
+            "accept-language",
+            &["en", "fr", "fr-CA"],
+            &[
+                (None, Some("en")),
+                (Some("FR-ca, en;q=0.5"), Some("fr-CA")),
+                (Some("fr-BE, en;q=0.5"), Some("fr")),
+                (Some("de"), None),
+            ],
+        ),
+        (
+            languages(LanguageMatching::BasicFilter),
+            "accept-language",
+            &["en", "fr", "fr-CA"],
+            &[
+                (Some("fr;q=0.8, fr-CA"), Some("fr-CA")),
+                (Some("fr-BE"), None),
+            ],
+        ),
+        (
+            Offers::encodings(["identity", "br", "gzip"]).unwrap(),
+            "accept-encoding",
+            &["identity", "br", "gzip"],
+            &[
+                (None, Some("identity")),
+                (Some("x-gzip;q=0.5"), Some("gzip")),
+                (Some("deflate"), Some("identity")),
+                (Some("*;q=0"), None),
+            ],
+        ),
+    ] {
+        for &(value, expected) in fields {
+            let mut request = Request::new(());
+            if let Some(value) = value {
+                request
+                    .headers_mut()
+                    .insert(name, HeaderValue::from_static(value));
+            }
+            let head = Head::from_request(&request);
+            assert_eq!(set.preferred(&head), Ok(expected), "{name}: {value:?}");
+            for &offer in offers {
+                let matched = set.selected(offer).unwrap().evaluate(&head).unwrap();
+                assert_eq!(
+                    matched.is_some(),
+                    expected == Some(offer),
+                    "{name}: {value:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn the_preferred_offer_reports_a_malformed_field_and_keeps_the_sets_limits() {
+    let languages = Offers::languages(["en", "fr"], LanguageMatching::Lookup).unwrap();
+    let request = Request::builder()
+        .header("accept-language", "fr;q=2")
+        .body(())
+        .unwrap();
+    assert!(matches!(
+        languages.preferred(&Head::from_request(&request)),
+        Err(MatchError::InvalidHeader { name, .. }) if name == "accept-language"
+    ));
+
+    let request = Request::builder()
+        .header("accept-language", "de, fr")
+        .body(())
+        .unwrap();
+    let head = Head::from_request(&request);
+    let narrow = languages
+        .clone()
+        .parser_limits(Limits::DEFAULT.max_list_members(1));
+    assert_eq!(languages.preferred(&head), Ok(Some("fr")));
+    assert!(narrow.preferred(&head).is_err());
+    // Conditions take the set's limits, and can replace them.
+    let condition = narrow.selected("fr").unwrap();
+    assert!(condition.evaluate(&head).unwrap().is_none());
+    let wide = condition.parser_limits(Limits::DEFAULT);
+    assert!(wide.evaluate(&head).unwrap().is_some());
+}

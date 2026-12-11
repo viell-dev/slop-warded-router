@@ -267,7 +267,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 The layer is on the outer Axum router, so it also covers Axum's 405 responses and the responses
 `HandleError` makes from routing errors. To keep other paths cacheable without the header, wrap
 only the page's services instead, as [caching and Vary](./negotiation.md#caching-and-vary)
-describes.
+describes. A single handler can also serve every language; see [one handler for every
+language](./negotiation.md#one-handler-for-every-language).
 
 ## Mounting Axum routers
 

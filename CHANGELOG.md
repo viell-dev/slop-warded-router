@@ -5,6 +5,9 @@
 Changes on [`main`](https://github.com/viell-dev/slop-warded-router/blob/main/CHANGELOG.md#unreleased)
 appear here before the next release.
 
+- Add `Offers::preferred`, which tells a handler which offer of a set a request prefers, so that one
+  handler can serve every language or format. `Offers::parser_limits` sets the limits for it and
+  for the set's conditions ([#40](https://github.com/viell-dev/slop-warded-router/issues/40)).
 - Add `param_bare`, which matches a query-string key written once and without `=`, such as the flag
   in `?debug`. The conditions guide uses it instead of a custom matcher
   ([#53](https://github.com/viell-dev/slop-warded-router/issues/53)).
