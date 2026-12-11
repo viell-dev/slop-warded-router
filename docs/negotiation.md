@@ -28,7 +28,8 @@ Warded has two kinds of negotiation conditions, for different questions:
 - **Which of my offers does the client prefer?** Build an offer set with `Offers::languages`,
   `Offers::media_types` or `Offers::encodings`, and give each alternative route
   `offers.selected(offer)`. At most one offer in the set is preferred for a request, so at most
-  one of these routes matches, and none does when no offer is acceptable.
+  one of these routes matches, and none does when no offer is acceptable. A handler that serves
+  every alternative itself can [ask the set](#one-handler-for-every-language) instead.
 - **Is this one offer acceptable at all?** `accepts_language`, `accepts_media_type` and
   `accepts_encoding` match whenever the client would accept that single offer, ignoring any other
   representation you might have. Use them for an endpoint that only produces one representation.
@@ -131,6 +132,83 @@ Three parts of the table do the work:
 this table from an Axum application, with a `Content-Language` header from each handler and a
 `Vary: Accept-Language` layer; [caching and Vary](#caching-and-vary) explains the layer.
 
+## One handler for every language
+
+When one handler can produce every language, the routes need no language condition. The handler
+asks the offer set which offer the request prefers, with `Offers::preferred`:
+
+```rust
+use axum::{
+    body::Body,
+    extract::State,
+    http::{
+        Request, StatusCode,
+        header::{CONTENT_LANGUAGE, VARY},
+        request::Parts,
+    },
+    response::IntoResponse,
+    routing::get,
+};
+use http_body_util::BodyExt;
+use tower::ServiceExt;
+use warded::{
+    Head, Router,
+    matchers::exact_path,
+    negotiation::{LanguageMatching, Offers},
+};
+
+/// The welcome page, in the language that the request prefers.
+async fn welcome(State(languages): State<Offers>, parts: Parts) -> impl IntoResponse {
+    let preferred = languages.preferred(&Head::from_parts(&parts));
+    let (language, text) = match preferred {
+        Ok(Some("fr")) => ("fr", "Bienvenue"),
+        Ok(Some("de")) => ("de", "Willkommen"),
+        // English is preferred, no offer is acceptable, or the field is malformed.
+        _ => ("en", "Welcome"),
+    };
+    let headers = [(CONTENT_LANGUAGE, language), (VARY, "accept-language")];
+    (headers, text)
+}
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let languages = Offers::languages(["en", "fr", "de"], LanguageMatching::Lookup)?;
+    let app = Router::new().route(
+        exact_path("/welcome"),
+        get(welcome).with_state::<()>(languages),
+    );
+
+    for (accept_language, language, text) in [
+        ("fr-CA, fr;q=0.9, en;q=0.5", "fr", "Bienvenue"),
+        ("es, de;q=0.5", "de", "Willkommen"),
+        ("es", "en", "Welcome"),
+        ("fr;q=2", "en", "Welcome"),
+    ] {
+        let request = Request::builder()
+            .uri("/welcome")
+            .header("accept-language", accept_language)
+            .body(Body::empty())?;
+        let response = app.clone().oneshot(request).await?;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(response.headers()[CONTENT_LANGUAGE], language);
+        assert_eq!(response.into_body().collect().await?.to_bytes(), text);
+    }
+    Ok(())
+}
+```
+
+`preferred` returns the same offer as the conditions from `selected`, as three outcomes:
+
+- **`Ok(Some(offer))`** is the preferred offer, written as in the set. An absent field prefers the
+  first offer.
+- **`Ok(None)`** means that no offer is acceptable.
+- **`Err(MatchError::InvalidHeader { .. })`** means that the field is malformed. A route condition
+  misses by default in that case, but a handler has no later route to fall through to, so
+  `preferred` leaves the choice to you: answer 400, or use the default as here.
+
+Use a route per language instead when the languages have different handlers, or when [the URL or a
+cookie](#let-the-visitor-choose-a-language) can also choose one.
+
 ## Lookup or basic filtering
 
 Language tags have parts: `fr-CA` is French as used in Canada. The two matching modes connect a
@@ -146,7 +224,7 @@ client's range and your offer in opposite directions:
 ```rust
 use http::Request;
 use warded::{
-    Head, Matcher,
+    Head,
     negotiation::{LanguageMatching, Offers},
 };
 
@@ -160,13 +238,11 @@ fn preferred<'a>(
     let request = Request::builder()
         .header("accept-language", accept_language)
         .body(())?;
-    let head = Head::from_request(&request);
-    for offer in offers {
-        if set.selected(offer)?.evaluate(&head)?.is_some() {
-            return Ok(Some(*offer));
-        }
-    }
-    Ok(None)
+    let preferred = set.preferred(&Head::from_request(&request))?;
+    Ok(offers
+        .iter()
+        .copied()
+        .find(|&offer| Some(offer) == preferred))
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -333,7 +409,7 @@ A `q=0` range excludes offers:
 ```rust
 use http::Request;
 use warded::{
-    Head, Matcher,
+    Head,
     negotiation::{LanguageMatching, Offers},
 };
 
@@ -347,13 +423,11 @@ fn preferred<'a>(
     let request = Request::builder()
         .header("accept-language", accept_language)
         .body(())?;
-    let head = Head::from_request(&request);
-    for offer in offers {
-        if set.selected(offer)?.evaluate(&head)?.is_some() {
-            return Ok(Some(*offer));
-        }
-    }
-    Ok(None)
+    let preferred = set.preferred(&Head::from_request(&request))?;
+    Ok(offers
+        .iter()
+        .copied()
+        .find(|&offer| Some(offer) == preferred))
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -650,8 +724,10 @@ fn main() -> Result<(), Box<dyn Error>> {
 
 The cookie condition is a [custom matcher](./custom-matchers.md), because Warded has no cookie
 helper. Each language has its own routes and target, and that is how the destination knows the
-language: an offer set does not tell a shared handler which offer won. With Tower, give each
-language a handler that serves every page and reads `page` from the request's `Captures`.
+language. With Tower, give each language a handler that serves every page and reads `page` from the
+request's `Captures`. A handler shared by every language could ask the offer set, as [one handler
+for every language](#one-handler-for-every-language) does, but the set knows only the browser's
+preference, not a choice in the link or the cookie.
 
 A response depends on every header that selection read to reach its route, so each of those
 headers belongs in its `Vary`. The query string is part of the URL, which caches already tell
@@ -934,7 +1010,8 @@ Header fields come from clients, so negotiation is bounded. The defaults, and ho
 
 The byte count includes the separators added when repeated fields are combined. A field over a
 bound is treated as malformed: it misses, or errors with `invalid_is_error`. Apply smaller limits
-to a condition with `parser_limits`:
+to an offer set with `parser_limits`, before making its conditions, or to a single condition with
+the method of the same name:
 
 ```rust
 use http::Request;
@@ -945,8 +1022,9 @@ use warded::{
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let limits = Limits::DEFAULT.max_list_members(8).max_field_bytes(1024);
-    let languages = Offers::languages(["en", "fr"], LanguageMatching::Lookup)?;
-    let french = languages.selected("fr")?.parser_limits(limits);
+    let languages =
+        Offers::languages(["en", "fr"], LanguageMatching::Lookup)?.parser_limits(limits);
+    let french = languages.selected("fr")?;
 
     let request = Request::builder()
         .header("accept-language", "de, es, it, nl, pt, sv, da, fi, fr")

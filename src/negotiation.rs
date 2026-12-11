@@ -6,7 +6,8 @@
 //!
 //! - **Preference within a set.** [`Offers`] holds every alternative you offer, and
 //!   [`Offers::selected`] matches only when its offer is the client's preferred one. Give
-//!   each alternative route one of these; at most one of them matches a request.
+//!   each alternative route one of these; at most one of them matches a request. Where one
+//!   handler serves every alternative, it can ask for that offer with [`Offers::preferred`].
 //! - **Acceptability of one offer.** [`accepts_language`], [`accepts_media_type`] and
 //!   [`accepts_encoding`] match whenever the client would accept that offer, whatever else
 //!   exists. Several such routes can match one request, and declaration order then decides.
@@ -237,6 +238,7 @@ struct OfferSet {
 #[derive(Clone, Debug)]
 pub struct Offers {
     shared: Arc<OfferSet>,
+    limits: Limits,
 }
 impl Offers {
     fn new(
@@ -272,6 +274,7 @@ impl Offers {
         }
         Ok(Self {
             shared: Arc::new(OfferSet { field, values }),
+            limits: Limits::DEFAULT,
         })
     }
     /// An offer set for `Accept`: media types such as `text/html`, without wildcards.
@@ -336,8 +339,55 @@ impl Offers {
             offers: self.clone(),
             expected,
             invalid_is_error: false,
-            limits: Limits::DEFAULT,
+            limits: self.limits,
         })
+    }
+    /// The client's preferred offer in this set, or `None` when no offer is acceptable.
+    ///
+    /// This is the offer whose [`selected`](Self::selected) condition matches, for a handler that
+    /// serves every alternative itself. It is written as you listed it in the set, and an absent
+    /// field prefers the first offer.
+    ///
+    /// A malformed field is always [`MatchError::InvalidHeader`] here. Discard the error to treat
+    /// it as `selected` does by default, as a field that accepts none of the offers.
+    ///
+    /// ```
+    /// use http::Request;
+    /// use warded::{Head, negotiation::{LanguageMatching, Offers}};
+    ///
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// let languages = Offers::languages(["en", "fr"], LanguageMatching::Lookup)?;
+    /// let request = Request::builder().header("accept-language", "fr-CA, en;q=0.5").body(())?;
+    /// let head = Head::from_request(&request);
+    /// assert_eq!(languages.preferred(&head)?, Some("fr"));
+    ///
+    /// // Nothing acceptable, or a malformed field: serve English.
+    /// let language = languages.preferred(&head).ok().flatten().unwrap_or("en");
+    /// assert_eq!(language, "fr");
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn preferred(&self, head: &Head<'_>) -> Result<Option<&str>, MatchError> {
+        let choice = self.choice(head, self.limits)?;
+        Ok(choice.map(|index| self.shared.values[index].as_str()))
+    }
+    /// Read the field with these limits instead of [`Limits::DEFAULT`].
+    ///
+    /// They apply to [`preferred`](Self::preferred) and to every condition made with
+    /// [`selected`](Self::selected) afterwards. [`Negotiated::parser_limits`] replaces them for one
+    /// condition.
+    #[must_use]
+    pub fn parser_limits(mut self, limits: Limits) -> Self {
+        self.limits = limits;
+        self
+    }
+    fn choice(&self, head: &Head<'_>, limits: Limits) -> Result<Option<usize>, MatchError> {
+        head.negotiation
+            .choice(head, &self.shared, limits)
+            .map_err(|detail| MatchError::InvalidHeader {
+                name: self.shared.field.name().to_string(),
+                detail,
+            })
     }
 }
 
@@ -359,7 +409,7 @@ impl Negotiated {
         self.invalid_is_error = true;
         self
     }
-    /// Read the field with these limits instead of [`Limits::DEFAULT`].
+    /// Read the field with these limits instead of those of its offer set.
     #[must_use]
     pub fn parser_limits(mut self, limits: Limits) -> Self {
         self.limits = limits;
@@ -369,15 +419,9 @@ impl Negotiated {
 
 impl Matcher for Negotiated {
     fn evaluate(&self, head: &Head<'_>) -> MatchResult {
-        let result = head
-            .negotiation
-            .choice(head, &self.offers.shared, self.limits);
-        match result {
+        match self.offers.choice(head, self.limits) {
             Ok(index) => Ok((index == Some(self.expected)).then(Captures::default)),
-            Err(detail) if self.invalid_is_error => Err(MatchError::InvalidHeader {
-                name: self.offers.shared.field.name().to_string(),
-                detail,
-            }),
+            Err(error) if self.invalid_is_error => Err(error),
             Err(_) => Ok(None),
         }
     }
