@@ -26,6 +26,7 @@ export RUSTDOCFLAGS="-D warnings"
 cargo doc --all-features --no-deps --locked
 cargo run --example basic --locked
 cargo run --example server --locked -- --check
-cargo package --locked --target-dir "$package_target"
+# Cargo unpacks the package in its build directory, which a computer's configuration can move.
+CARGO_BUILD_BUILD_DIR="$package_target" cargo package --locked --target-dir "$package_target"
 cargo run --manifest-path "$package_manifest" --example basic --locked
 cargo run --manifest-path "$package_manifest" --example server --locked -- --check
