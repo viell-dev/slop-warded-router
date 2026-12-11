@@ -101,6 +101,10 @@ fn seeded_raw_headers_queries_and_compiled_paths_preserve_their_contracts() {
                 target != 0
             );
             assert_eq!(
+                param_bare("target").evaluate(&head).unwrap().is_some(),
+                target == 1
+            );
+            assert_eq!(
                 param_any_eq("target", &query_value)
                     .evaluate(&head)
                     .unwrap()

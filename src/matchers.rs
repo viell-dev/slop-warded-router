@@ -364,7 +364,33 @@ pub fn param_any_eq(key: impl Into<String>, value: impl Into<String>) -> ParamMa
         condition: ParamCondition::Any(value.into()),
     }
 }
+/// Require the URI query-string key exactly once, as a bare flag without `=`.
+///
+/// Pieces are split and compared as for [`param_eq`], so `?debug` matches `param_bare("debug")`.
+/// `?debug=` and `?debug=1` miss, and so does a repeated key, even when every copy is bare.
+///
+/// ```
+/// use http::Request;
+/// use warded::{Head, Matcher, matchers::param_bare};
+///
+/// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+/// let debug = param_bare("debug");
+/// for (uri, expected) in [("/?debug", true), ("/?debug=1", false), ("/?debug&debug=0", false)] {
+///     let request = Request::builder().uri(uri).body(())?;
+///     assert_eq!(debug.evaluate(&Head::from_request(&request))?.is_some(), expected);
+/// }
+/// # Ok(())
+/// # }
+/// ```
+pub fn param_bare(key: impl Into<String>) -> ParamMatcher {
+    ParamMatcher {
+        key: key.into(),
+        condition: ParamCondition::Bare,
+    }
+}
 /// Match a raw URI query-string key, whether a bare flag or a `key=value` pair.
+///
+/// Use [`param_bare`] to match only the flag.
 pub fn param_present(key: impl Into<String>) -> ParamMatcher {
     ParamMatcher {
         key: key.into(),
@@ -383,6 +409,7 @@ pub struct ParamMatcher {
 enum ParamCondition {
     ExactlyOne(String),
     Any(String),
+    Bare,
     Present,
 }
 
@@ -403,6 +430,7 @@ impl Matcher for ParamMatcher {
                 values.next() == Some(Some(expected.as_str())) && values.next().is_none()
             }
             ParamCondition::Any(expected) => values.any(|value| value == Some(expected.as_str())),
+            ParamCondition::Bare => values.next() == Some(None) && values.next().is_none(),
             ParamCondition::Present => values.next().is_some(),
         };
         Ok(matched.then(Captures::default))
