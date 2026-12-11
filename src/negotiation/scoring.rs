@@ -8,9 +8,39 @@
 
 use super::{Choice, LanguageMatching};
 use parse_net::{
-    Limits, media,
+    Limits, ParseError, list, media,
     negotiate::{MalformedPolicy, Negotiator, Outcome, parse_weighted},
 };
+
+/// Describe an error whose offset counts from the start of one list member.
+///
+/// The member's own text stays out: clients write it, and these errors reach logs.
+fn member_error(index: usize, error: ParseError) -> String {
+    format!("{error} of list member {}", index + 1)
+}
+
+/// Describe why a parser refused a field, naming the list member at fault if there is one.
+///
+/// Negotiating each member by itself finds it. An error in the list itself, such as too many
+/// members, belongs to no member and keeps its offset in the field.
+fn refusal(
+    value: &[u8],
+    limits: &Limits,
+    error: ParseError,
+    negotiate: impl Fn(&[u8]) -> Outcome,
+) -> String {
+    let Ok(members) = list::parse(value, limits) else {
+        return error.to_string();
+    };
+    members
+        .iter()
+        .enumerate()
+        .find_map(|(index, member)| match negotiate(member) {
+            Outcome::Refused(error) => Some(member_error(index, error)),
+            _ => None,
+        })
+        .unwrap_or_else(|| error.to_string())
+}
 
 // RFC 9110 section 12.5.3 makes an unlisted `identity` acceptable without giving it a weight,
 // and asks for no coding when none of the available codings is listed as acceptable. parse-net
@@ -19,14 +49,18 @@ use parse_net::{
 // again among the other offers and keep `identity` only if none of them is acceptable. Every
 // other answer, including refusals, the empty field and explicit or `*` weights, is parse-net's.
 pub(super) fn encoding(value: Option<&[u8]>, offers: &[&str], limits: Limits) -> Choice {
-    let choose = |offers: &[&str]| match Negotiator::new()
+    let negotiator = Negotiator::new()
         .limits(limits)
-        .on_malformed(MalformedPolicy::Refuse)
-        .encoding(value, offers)
-    {
+        .on_malformed(MalformedPolicy::Refuse);
+    let choose = |offers: &[&str]| match negotiator.encoding(value, offers) {
         Outcome::Chosen { index, .. } => Ok(Some(index)),
         Outcome::NoneAcceptable => Ok(None),
-        Outcome::Refused(error) => Err(error.to_string()),
+        Outcome::Refused(error) => Err(refusal(
+            value.unwrap_or_default(),
+            &limits,
+            error,
+            |member| negotiator.encoding(Some(member), &[]),
+        )),
         _ => Err("unexpected encoding negotiation result under refusal policy".into()),
     };
     let chosen = choose(offers)?;
@@ -61,12 +95,15 @@ pub(super) fn media(value: Option<&[u8]>, offers: &[&str], limits: Limits) -> Ch
     let Some(value) = value else {
         return Ok((!offers.is_empty()).then_some(0));
     };
-    let list = parse_net::list::parse(value, &limits).map_err(|e| e.to_string())?;
+    let list = list::parse(value, &limits).map_err(|e| e.to_string())?;
     // parse-net reads parameters on either side of `q` and compares them with an offer's
     // (names and charset values without case, other values exactly after unquoting).
     let ranges = list
         .iter()
-        .map(|member| media::parse_range(member, &limits).map_err(|e| e.to_string()))
+        .enumerate()
+        .map(|(index, member)| {
+            media::parse_range(member, &limits).map_err(|error| member_error(index, error))
+        })
         .collect::<Result<Vec<_>, _>>()?;
     let mut chosen = None;
     for (index, offer) in offers.iter().enumerate() {
@@ -145,12 +182,13 @@ pub(super) fn language(
     };
     // Reuse the dependency's strict language-range/weight validation. Passing
     // no offers exercises validation without relying on its selection scorer.
-    if let Outcome::Refused(error) = Negotiator::new()
+    let negotiator = Negotiator::new()
         .limits(limits)
-        .on_malformed(MalformedPolicy::Refuse)
-        .language(Some(value), &[])
-    {
-        return Err(error.to_string());
+        .on_malformed(MalformedPolicy::Refuse);
+    if let Outcome::Refused(error) = negotiator.language(Some(value), &[]) {
+        return Err(refusal(value, &limits, error, |member| {
+            negotiator.language(Some(member), &[])
+        }));
     }
     let parsed = parse_weighted(value, &limits).map_err(|e| e.to_string())?;
     let mut ranges: Vec<_> = parsed.iter().collect();
