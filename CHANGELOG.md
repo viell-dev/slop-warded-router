@@ -5,6 +5,10 @@
 Changes on [`main`](https://github.com/viell-dev/slop-warded-router/blob/main/CHANGELOG.md#unreleased)
 appear here before the next release.
 
+## 0.1.1
+
+Two additions and a clearer error. Upgrading from `0.1.0` needs no code changes.
+
 - Add `Offers::preferred`, which tells a handler which offer of a set a request prefers, so that one
   handler can serve every language or format. `Offers::parser_limits` sets the limits for it and
   for the set's conditions ([#40](https://github.com/viell-dev/slop-warded-router/issues/40)).
@@ -13,7 +17,7 @@ appear here before the next release.
   ([#53](https://github.com/viell-dev/slop-warded-router/issues/53)).
 - Name the list member at fault in the error for a malformed `Accept`, `Accept-Language` or
   `Accept-Encoding` field, as in `invalid accept: invalid media type at offset 3 of list member 2`.
-  The offset now always counts from the start of that member
+  The offset then counts from the start of that member
   ([#67](https://github.com/viell-dev/slop-warded-router/issues/67)).
 
 ## 0.1.0

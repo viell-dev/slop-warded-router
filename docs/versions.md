@@ -21,12 +21,12 @@ through three stages:
 
 ## Choose a version requirement
 
-Install with a plain requirement such as `0.1.0`, as [getting
-started](./getting-started.md#install) does. Cargo reads it as `^0.1.0`: any `0.1.x` release from
-`0.1.0` on, never `0.2.0` and never a prerelease, so `cargo update` brings in fixes, including
+Install with a plain requirement such as `0.1.1`, as [getting
+started](./getting-started.md#install) does. Cargo reads it as `^0.1.1`: any `0.1.x` release from
+`0.1.1` on, never `0.2.0` and never a prerelease, so `cargo update` brings in fixes, including
 security fixes, without breaking your code.
 
-To choose every upgrade yourself, pin the exact version with `=`, as in `warded = "=0.1.0"`. A
+To choose every upgrade yourself, pin the exact version with `=`, as in `warded = "=0.1.1"`. A
 later prerelease, such as one of `0.2.0`, needs that exact pin, because a prerelease can still
 change public names or behavior.
 
