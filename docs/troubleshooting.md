@@ -39,7 +39,10 @@ table. The message names the problem:
   [transport security](./transport-security.md#unknown-context).
 - **`invalid accept-language: …`** (`InvalidHeader`): a negotiation condition with
   `invalid_is_error` read a malformed field. That is the client's error; map it to 400. Remove
-  `invalid_is_error` if malformed fields should fall through to a later route instead.
+  `invalid_is_error` if malformed fields should fall through to a later route instead. The message
+  names the member of the list at fault: for `Accept: application/json, bad` it is
+  `invalid accept: invalid media type at offset 3 of list member 2`, where the parser stopped three
+  bytes into `bad`.
 - **`duplicate capture name: …`** (`DuplicateCapture`): two conditions combined with `and`
   captured the same name. Rename one.
 - **Your own message** (`Custom`): a custom matcher returned an error.

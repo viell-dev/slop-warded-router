@@ -52,7 +52,11 @@ pub enum MatchError {
     InvalidHeader {
         /// The field name.
         name: String,
-        /// The parser diagnostic.
+        /// The parser's diagnostic, such as `invalid media type at offset 3 of list member 2`.
+        ///
+        /// Members count from 1, across repeated fields. An error in no single member, such as too
+        /// many of them, has an offset in the combined field instead. The wording is for people
+        /// and can change.
         detail: String,
     },
     /// A consumer-defined matcher could not evaluate the request.

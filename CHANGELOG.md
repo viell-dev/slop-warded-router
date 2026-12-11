@@ -5,6 +5,11 @@
 Changes on [`main`](https://github.com/viell-dev/slop-warded-router/blob/main/CHANGELOG.md#unreleased)
 appear here before the next release.
 
+- Name the list member at fault in the error for a malformed `Accept`, `Accept-Language` or
+  `Accept-Encoding` field, as in `invalid accept: invalid media type at offset 3 of list member 2`.
+  The offset now always counts from the start of that member
+  ([#67](https://github.com/viell-dev/slop-warded-router/issues/67)).
+
 ## 0.1.0
 
 The first stable release, approved by the owner in

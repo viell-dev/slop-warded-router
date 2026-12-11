@@ -413,3 +413,88 @@ fn a_positive_encoding_wildcard_also_weights_an_unlisted_identity() {
         }
     }
 }
+
+#[test]
+fn a_refused_field_names_the_list_member_at_fault() {
+    let media = accepts_media_type("text/html").unwrap();
+    let language = accepts_language("en", LanguageMatching::Lookup).unwrap();
+    let encoding = accepts_encoding("gzip").unwrap();
+    let narrow = Limits::DEFAULT.max_list_members(2);
+    for (rule, name, value, expected) in [
+        (
+            &media,
+            "accept",
+            "application/json, bad",
+            "invalid media type at offset 3 of list member 2",
+        ),
+        (
+            &media,
+            "accept",
+            "bad",
+            "invalid media type at offset 3 of list member 1",
+        ),
+        // Empty elements are not members, and a quoted comma does not separate them.
+        (
+            &media,
+            "accept",
+            "text/html;a=\"x,y\", , text/plain;q=2",
+            "invalid quality value at offset 13 of list member 2",
+        ),
+        (
+            &language,
+            "accept-language",
+            "fr-CA, fr;q=0.9, en;q=2",
+            "invalid quality value at offset 5 of list member 3",
+        ),
+        (
+            &language,
+            "accept-language",
+            "fr, en_US",
+            "malformed field at offset 2 of list member 2",
+        ),
+        (
+            &encoding,
+            "accept-encoding",
+            "br, gzip;level=1",
+            "trailing data at offset 4 of list member 2",
+        ),
+        // An error in the list itself has no member, and counts from the start of the field.
+        (
+            &media,
+            "accept",
+            "text/html, text/plain;a=\"b",
+            "unterminated quoted string at offset 26",
+        ),
+        (
+            &language.clone().parser_limits(narrow),
+            "accept-language",
+            "fr, en, de",
+            "too many members at offset 8",
+        ),
+    ] {
+        assert_eq!(
+            outcome(&rule.clone().invalid_is_error(), name, Some(value)),
+            Err(MatchError::InvalidHeader {
+                name: name.into(),
+                detail: expected.into(),
+            }),
+            "{value}"
+        );
+    }
+
+    // Members count across repeated fields.
+    let mut request = Request::new(());
+    for value in ["de, fr", "en_US"] {
+        request
+            .headers_mut()
+            .append("accept-language", HeaderValue::from_static(value));
+    }
+    let error = language
+        .invalid_is_error()
+        .evaluate(&Head::from_request(&request))
+        .unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "invalid accept-language: malformed field at offset 2 of list member 3"
+    );
+}
