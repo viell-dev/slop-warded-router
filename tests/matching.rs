@@ -234,6 +234,34 @@ fn param_eq_requires_one_occurrence_like_header_eq() {
 }
 
 #[test]
+fn param_bare_requires_one_occurrence_without_an_equals_sign() {
+    for (query, expected) in [
+        ("debug", true),
+        ("q=rust&debug", true),
+        ("debug&q=rust", true),
+        ("debugger&debug", true),
+        ("debug=", false),
+        ("debug=1", false),
+        ("debug&debug", false),
+        ("debug&debug=1", false),
+        ("debug=1&debug", false),
+        ("Debug", false),
+        ("%64ebug", false),
+        ("q=debug", false),
+        ("debugger", false),
+        ("", false),
+    ] {
+        let request = Request::builder()
+            .uri(format!("/search?{query}"))
+            .body(())
+            .unwrap();
+        assert_eq!(matches(&param_bare("debug"), &request), expected, "{query}");
+    }
+    let no_query = Request::builder().uri("/search").body(()).unwrap();
+    assert!(!matches(&param_bare("debug"), &no_query));
+}
+
+#[test]
 fn raw_headers_preserve_repetition_and_non_utf8() {
     let mut request = Request::new(());
     request
